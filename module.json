@@ -1,0 +1,93 @@
+{
+  "args": [
+    "serve"
+  ],
+  "executable": "joons-phone",
+  "module": "JOONS Phone 261218",
+  "product": "JOONS 3.0",
+  "repository": "dbdefault/joons-phone",
+  "revision": "261218",
+  "schema_version": 1,
+  "targets": [
+    "windows-x86_64",
+    "linux-x86_64"
+  ],
+  "tools": [
+    {
+      "category": "Phone",
+      "description": "List connected Android devices (adb devices).",
+      "id": "phone.list"
+    },
+    {
+      "category": "Phone",
+      "description": "Phone battery/status via adb shell dumpsys battery.",
+      "id": "phone.status"
+    },
+    {
+      "category": "Phone",
+      "description": "Capture phone screen via adb exec-out screencap.",
+      "id": "phone.screenshot"
+    },
+    {
+      "category": "Phone",
+      "description": "Tap coordinates: args x y. Approval required.",
+      "id": "phone.tap"
+    },
+    {
+      "category": "Phone",
+      "description": "Swipe: args x1 y1 x2 y2 [ms]. Approval required.",
+      "id": "phone.swipe"
+    },
+    {
+      "category": "Phone",
+      "description": "Type text: args text. Approval required.",
+      "id": "phone.type"
+    },
+    {
+      "category": "Phone",
+      "description": "Launch app package via adb monkey. Approval required.",
+      "id": "phone.app_launch"
+    },
+    {
+      "category": "Phone",
+      "description": "Install APK via adb install. Approval required.",
+      "id": "phone.app_install"
+    },
+    {
+      "category": "Phone",
+      "description": "Push file to phone via adb push. Approval required.",
+      "id": "phone.file_push"
+    },
+    {
+      "category": "Phone",
+      "description": "Pull file from phone via adb pull. Approval required.",
+      "id": "phone.file_pull"
+    },
+    {
+      "category": "Phone",
+      "description": "Mirror/control phone screen with scrcpy. Approval required.",
+      "id": "phone.scrcpy"
+    },
+    {
+      "category": "Phone",
+      "description": "Mobile UI automation with Maestro. Approval required.",
+      "id": "phone.maestro"
+    },
+    {
+      "category": "Phone",
+      "description": "Mobile app automation server Appium. Approval required.",
+      "id": "phone.appium"
+    },
+    {
+      "category": "Phone",
+      "description": "Mobile MCP (mobile-next) device control. Approval required.",
+      "id": "phone.mobile_mcp"
+    },
+    {
+      "category": "Phone",
+      "description": "Google ARTEMIS / JOONS phone app registry bridge. Approval required.",
+      "id": "phone.artemis"
+    }
+  ],
+  "transport": "stdio"
+}
