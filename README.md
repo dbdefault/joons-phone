@@ -12,3 +12,11 @@ joons-phone run phone.list
 joons-phone run phone.tap --confirm -- 500 1000
 joons-phone serve
 ```
+
+## Mixed tool contracts
+
+State-changing tools are declared `metadata_only` in `module.json` with their
+exact `input_schema`; live annotations set readOnlyHint false and
+destructiveHint true, and probes never invoke them. Read-only tools answer
+`JOONS_CONTRACT_PROBE=1` with an isolated probe response and execute no live
+program. Run `joons-developer check --server target/release/joons-phone --contract phone.contract.json --module module.json` (append `.exe` on Windows).
