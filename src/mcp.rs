@@ -25,6 +25,16 @@ fn schema() -> Arc<Map<String, Value>> {
     Arc::new(value.as_object().unwrap().clone())
 }
 
+fn probe_response(tool: &str) -> Option<Value> {
+    // Isolated contract probe: never touch live programs or files.
+    if std::env::var("JOONS_CONTRACT_PROBE").as_deref() == Ok("1") {
+        Some(json!({"ok": true, "probe": true, "tool": tool,
+            "note": "isolated contract probe; no live program executed"}))
+    } else {
+        None
+    }
+}
+
 fn annotations(read_only: bool) -> ToolAnnotations {
     ToolAnnotations::new()
         .read_only(read_only)
@@ -90,6 +100,13 @@ impl ServerHandler for PhoneServer {
             .get("confirm")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        if PROGRAMS
+            .iter()
+            .any(|p| p.tool == request.name.as_ref() && p.read_only)
+            && let Some(probe) = probe_response(request.name.as_ref())
+        {
+            return Ok(CallToolResult::structured(probe).into());
+        }
         let value = tools::run(request.name.as_ref(), &argv, confirm)
             .await
             .map_err(map_err)?;

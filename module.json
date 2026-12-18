@@ -31,62 +31,278 @@
     {
       "category": "Phone",
       "description": "Tap coordinates: args x y. Approval required.",
-      "id": "phone.tap"
+      "id": "phone.tap",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Swipe: args x1 y1 x2 y2 [ms]. Approval required.",
-      "id": "phone.swipe"
+      "id": "phone.swipe",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Type text: args text. Approval required.",
-      "id": "phone.type"
+      "id": "phone.type",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Launch app package via adb monkey. Approval required.",
-      "id": "phone.app_launch"
+      "id": "phone.app_launch",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Install APK via adb install. Approval required.",
-      "id": "phone.app_install"
+      "id": "phone.app_install",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Push file to phone via adb push. Approval required.",
-      "id": "phone.file_push"
+      "id": "phone.file_push",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Pull file from phone via adb pull. Approval required.",
-      "id": "phone.file_pull"
+      "id": "phone.file_pull",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Mirror/control phone screen with scrcpy. Approval required.",
-      "id": "phone.scrcpy"
+      "id": "phone.scrcpy",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Mobile UI automation with Maestro. Approval required.",
-      "id": "phone.maestro"
+      "id": "phone.maestro",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Mobile app automation server Appium. Approval required.",
-      "id": "phone.appium"
+      "id": "phone.appium",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Mobile MCP (mobile-next) device control. Approval required.",
-      "id": "phone.mobile_mcp"
+      "id": "phone.mobile_mcp",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "category": "Phone",
       "description": "Google ARTEMIS / JOONS phone app registry bridge. Approval required.",
-      "id": "phone.artemis"
+      "id": "phone.artemis",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ],
   "transport": "stdio"
