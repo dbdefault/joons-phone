@@ -8,12 +8,13 @@ repository = "https://github.com/dbdefault/joons-phone"
 description = "JOONS 3.0 phone module wrapping pure open-source programs"
 
 [dependencies]
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io", "macros", "schemars"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "rt", "macros", "process", "time", "io-util", "sync", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "rt", "macros", "process", "time", "io-util", "sync", "fs", "net"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
 

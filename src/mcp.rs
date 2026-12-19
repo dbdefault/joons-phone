@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ErrorData, Implementation,
-    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
-    ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
+    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    Tool, ToolAnnotations,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ServerHandler, ServiceExt, transport::stdio};
@@ -18,7 +18,7 @@ fn schema() -> Arc<Map<String, Value>> {
         "type": "object",
         "properties": {
             "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments passed to the pure program, one by one"},
-            "confirm": {"type": "boolean", "description": "User approval for state-changing tools"}
+            "confirm": {"type": "boolean", "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"}
         },
         "additionalProperties": false,
     });
@@ -29,6 +29,7 @@ fn probe_response(tool: &str) -> Option<Value> {
     // Isolated contract probe: never touch live programs or files.
     if std::env::var("JOONS_CONTRACT_PROBE").as_deref() == Ok("1") {
         Some(json!({"ok": true, "probe": true, "tool": tool,
+            "host": tools::host_info(),
             "note": "isolated contract probe; no live program executed"}))
     } else {
         None
@@ -110,7 +111,18 @@ impl ServerHandler for PhoneServer {
         let value = tools::run(request.name.as_ref(), &argv, confirm)
             .await
             .map_err(map_err)?;
-        Ok(CallToolResult::structured(value).into())
+        let mut result = CallToolResult::structured(value.clone());
+        // Screenshot PNG also travels as real MCP image content.
+        if let Some(data) = value
+            .get("image")
+            .and_then(|i| i.get("data_base64"))
+            .and_then(Value::as_str)
+        {
+            result
+                .content
+                .push(ContentBlock::image(data.to_string(), "image/png"));
+        }
+        Ok(result.into())
     }
 }
 
