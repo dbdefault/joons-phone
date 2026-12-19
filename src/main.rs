@@ -45,6 +45,7 @@ async fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::List => Ok(serde_json::json!({
+            "host": tools::host_info(),
             "tools": tools::PROGRAMS.iter().map(|p| serde_json::json!({
                 "tool": p.tool, "program": p.name, "command": p.command,
                 "read_only": p.read_only, "description": p.description,

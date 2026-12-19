@@ -15,17 +15,17 @@
   "tools": [
     {
       "category": "Phone",
-      "description": "List connected Android devices (adb devices).",
+      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. Does not start the adb server: if it is not already running, returns status adb_server_not_running unless confirm=true.",
       "id": "phone.list"
     },
     {
       "category": "Phone",
-      "description": "Phone battery/status via adb shell dumpsys battery.",
+      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. Does not start the adb server unless confirm=true.",
       "id": "phone.status"
     },
     {
       "category": "Phone",
-      "description": "Capture phone screen via adb exec-out screencap.",
+      "description": "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content and image.data_base64 (never lossy text). The result names the executing host. Does not start the adb server unless confirm=true.",
       "id": "phone.screenshot"
     },
     {
@@ -45,7 +45,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -68,7 +68,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -91,7 +91,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -114,7 +114,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -137,7 +137,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -160,7 +160,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -183,7 +183,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -206,7 +206,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -229,7 +229,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -252,7 +252,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -275,7 +275,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
@@ -298,7 +298,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools"
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
           }
         },
         "additionalProperties": false
