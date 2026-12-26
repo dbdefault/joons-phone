@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -16,10 +17,14 @@ SERIAL_TOOLS = {
 }
 
 
-def check(directory):
+def check(directory, port=None):
     # Replace adb with the interpreter. Only a local script named "shell"
     # receives the "input text" fixture, and no device is connected.
     env = dict(os.environ, JOONS_CONTRACT_PROBE="1", JOONS_PHONE_ADB_CMD=sys.executable)
+    if port is not None:
+        env.pop("ADB_SERVER_SOCKET", None)
+        env.update(JOONS_CONTRACT_PROBE="0", ANDROID_ADB_SERVER_ADDRESS="other.invalid",
+                   ANDROID_ADB_SERVER_PORT=str(port))
     (Path(directory) / "shell").write_text(
         "import sys\nassert sys.argv[1:] == ['input', 'text', 'synthetic-text']\nprint('received')\n",
         encoding="utf-8")
@@ -44,6 +49,15 @@ def check(directory):
             rpc("initialize", {"protocolVersion": "2025-03-26", "capabilities": {},
                                "clientInfo": {"name": "phone-contracts", "version": "1"}})
             rpc("notifications/initialized", {}, notification=True)
+            if port is not None:
+                for name in ("phone.list", "phone.status", "phone.screenshot"):
+                    response = rpc("tools/call", {"name": name, "arguments": {}})
+                    payload = response["result"]["structuredContent"]
+                    assert payload["status"] == "adb_server_unknown", payload["status"]
+                    assert payload["adb_server"]["probe_state"] == "unsupported_socket", payload["adb_server"]["probe_state"]
+                    assert payload["adb_server"]["address"] is None
+                    assert "other.invalid" not in json.dumps(response)
+                return
             catalog = rpc("tools/list", {})["result"]["tools"]
             manifest = {t["id"]: t for t in json.loads((ROOT / "module.json").read_text())["tools"]}
             contracts = {t["tool"]: t for t in json.loads((ROOT / "phone.contract.json").read_text())["contracts"]}
@@ -94,9 +108,20 @@ def check(directory):
         finally:
             proc.stdin.close()
             proc.wait(timeout=10)
-    print("15 tool schemas and valid/invalid MCP calls passed")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
         check(tmp)
+        check(tmp, listener.getsockname()[1])
+        listener.settimeout(0.1)
+        try:
+            conn, _ = listener.accept()
+        except socket.timeout:
+            pass
+        else:
+            conn.close()
+            raise AssertionError("a remote adb address must not probe a local port")
+    print("15 tool schemas and valid/invalid MCP calls passed")

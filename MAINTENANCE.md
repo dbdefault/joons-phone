@@ -153,8 +153,11 @@ These are future, authorized procedures; no action is implied by this guide.
 
 For `phone.list`, `phone.status` and `phone.screenshot`, omitting confirmation
 or passing false performs only the existing local `host:version` probe. A
-configured ADB_SERVER_SOCKET takes precedence over ANDROID_ADB_SERVER_PORT.
-The default is port 5037. The probe supports tcp:PORT, tcp:localhost:PORT and
+configured `ADB_SERVER_SOCKET` takes precedence over `ANDROID_ADB_SERVER_ADDRESS`
+and `ANDROID_ADB_SERVER_PORT`, following the [adb client](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/client/commandline.cpp#1671).
+Without a socket, the address must be unset, `localhost` or `127.0.0.1`.
+An unset or empty port defaults to 5037.
+The probe supports tcp:PORT, tcp:localhost:PORT and
 tcp:127.0.0.1:PORT. Remote sockets, other transports, IPv6 and invalid ports
 return adb_server_unknown with probe_state=unsupported_socket and a null
 address. No connection is attempted for these endpoints. A refused connection reports

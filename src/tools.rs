@@ -267,7 +267,11 @@ pub fn host_info() -> Value {
 
 /// Only probe the IPv4 loopback endpoint we can identify unambiguously.
 /// Never reinterpret a remote or unsupported socket as a local server.
-fn adb_server_port_from(port_env: Option<&str>, socket_env: Option<&str>) -> Option<u16> {
+fn adb_server_port_from(
+    port_env: Option<&str>,
+    socket_env: Option<&str>,
+    address_env: Option<&str>,
+) -> Option<u16> {
     if let Some(socket) = socket_env {
         let target = socket.strip_prefix("tcp:")?;
         let digits = match target.rsplit_once(':') {
@@ -277,8 +281,11 @@ fn adb_server_port_from(port_env: Option<&str>, socket_env: Option<&str>) -> Opt
         };
         return digits.parse::<u16>().ok().filter(|p| *p != 0);
     }
+    if !matches!(address_env, None | Some("localhost" | "127.0.0.1")) {
+        return None;
+    }
     match port_env {
-        None => Some(5037),
+        None | Some("") => Some(5037),
         Some(value) => value.trim().parse::<u16>().ok().filter(|p| *p != 0),
     }
 }
@@ -286,9 +293,11 @@ fn adb_server_port_from(port_env: Option<&str>, socket_env: Option<&str>) -> Opt
 fn adb_server_port() -> Option<u16> {
     let port = std::env::var_os("ANDROID_ADB_SERVER_PORT");
     let socket = std::env::var_os("ADB_SERVER_SOCKET");
+    let address = std::env::var_os("ANDROID_ADB_SERVER_ADDRESS");
     adb_server_port_from(
         port.as_ref().map(|v| v.to_str().unwrap_or_default()),
         socket.as_ref().map(|v| v.to_str().unwrap_or_default()),
+        address.as_ref().map(|v| v.to_str().unwrap_or_default()),
     )
 }
 
@@ -584,10 +593,16 @@ mod tests {
 
     #[test]
     fn adb_port_from_env() {
-        assert_eq!(adb_server_port_from(None, None), Some(5037));
-        assert_eq!(adb_server_port_from(Some("5038"), None), Some(5038));
+        assert_eq!(adb_server_port_from(None, None, None), Some(5037));
+        assert_eq!(
+            adb_server_port_from(Some("5038"), None, Some("localhost")),
+            Some(5038)
+        );
         for local in ["tcp:5039", "tcp:localhost:5039", "tcp:127.0.0.1:5039"] {
-            assert_eq!(adb_server_port_from(Some("5038"), Some(local)), Some(5039));
+            assert_eq!(
+                adb_server_port_from(Some("5038"), Some(local), Some("other.invalid")),
+                Some(5039)
+            );
         }
         for socket in [
             "",
@@ -599,12 +614,19 @@ mod tests {
             "tcp:0.0.0.0:5037",
         ] {
             assert_eq!(
-                adb_server_port_from(Some("5038"), Some(socket)),
+                adb_server_port_from(Some("5038"), Some(socket), Some("localhost")),
                 None,
                 "{socket}"
             );
         }
-        assert_eq!(adb_server_port_from(Some("junk"), None), None);
+        assert_eq!(adb_server_port_from(Some("junk"), None, None), None);
+        assert_eq!(
+            adb_server_port_from(Some(""), None, Some("127.0.0.1")),
+            Some(5037)
+        );
+        for host in ["other.invalid", "::1", "", "0.0.0.0"] {
+            assert_eq!(adb_server_port_from(None, None, Some(host)), None);
+        }
     }
 
     #[tokio::test]
