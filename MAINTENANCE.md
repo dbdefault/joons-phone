@@ -43,7 +43,8 @@ expose data. Other entries require explicit approval and `confirm: true` or
 | `phone.type` | `adb shell input text` | approval; text |
 | `phone.app_launch` | `adb shell monkey -p` | approval; package and further monkey arguments |
 | `phone.app_install` | `adb install` | approval and required args containing the APK path on the selected target PC |
-| `phone.file_push` / `phone.file_pull` | `adb push` / `adb pull` | approval; source and destination |
+| `phone.file_push` | `adb push` | approval, path on the selected PC followed by Android destination |
+| `phone.file_pull` | `adb pull` | approval, Android source followed by an explicit destination on the selected PC |
 | `phone.scrcpy` | `scrcpy` | approval; program arguments |
 | `phone.maestro` | `maestro` | approval; program arguments |
 | `phone.appium` | `appium` | approval; program arguments |

@@ -26,6 +26,12 @@ fn commands_document_argument_types_and_execution_limits() {
     for (tool, hint) in [
         ("phone.tap", r#"["100","200"]"#),
         ("phone.swipe", r#"["100","500","100","200","300"]"#),
+        ("phone.file_push", "target_pc"),
+        (
+            "phone.file_push",
+            r#"["report.txt","/sdcard/Download/report.txt"]"#,
+        ),
+        ("phone.file_push", "Approval required"),
         ("phone.scrcpy", "--serial"),
         ("phone.maestro", "60 seconds"),
         ("phone.appium", "persistent"),

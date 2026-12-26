@@ -21,6 +21,14 @@ joons-phone run phone.tap --confirm -- 500 1000
 joons-phone serve
 ```
 
+For [ADB file transfers](https://developer.android.com/tools/adb#copyfiles), obtain
+approval first. With `phone.file_push`, the first path must already exist on the
+selected PC. For example, `args: ["report.txt","/sdcard/Download/report.txt"]`
+reads `report.txt` from the process working directory. A chat attachment alone
+does not provide a PC path. Use an absolute path when the working directory
+is uncertain. For `phone.file_pull`, put the Android path first and the PC
+destination second.
+
 ## Mixed tool contracts
 
 State-changing tools are declared `metadata_only` in `module.json` with their

@@ -169,7 +169,7 @@
     },
     {
       "category": "Phone",
-      "description": "Push file to phone via adb push. Approval required.",
+      "description": "Push an existing file from the selected target_pc to Android with adb push. Approval required before transfer. Example args: [\"report.txt\",\"/sdcard/Download/report.txt\"]. Chat attachments must already be on that PC.",
       "id": "phone.file_push",
       "metadata_only": true,
       "input_schema": {

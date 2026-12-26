@@ -133,7 +133,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (file push)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Push file to phone via adb push. Approval required.",
+        description: "Push an existing file from the selected target_pc to Android with adb push. Approval required before transfer. Example args: [\"report.txt\",\"/sdcard/Download/report.txt\"]. Chat attachments must already be on that PC.",
         read_only: false,
         fixed_args: &["push"],
     },
