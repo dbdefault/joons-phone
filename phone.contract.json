@@ -25,6 +25,23 @@
             "const": "phone.list"
           }
         }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+          }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -48,6 +65,27 @@
             "const": "phone.status"
           }
         }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+          }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -71,6 +109,31 @@
             "const": "phone.screenshot"
           }
         }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
+          },
+          "include_base64_in_json": {
+            "type": "boolean",
+            "description": "Optional legacy compatibility flag for phone.screenshot: include image.data_base64 in structured JSON in addition to MCP image content (default false)"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+          }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -86,6 +149,10 @@
               "type": "string"
             },
             "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
           },
           "confirm": {
             "type": "boolean",
@@ -109,6 +176,10 @@
             },
             "description": "Arguments passed to the pure program, one by one"
           },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
+          },
           "confirm": {
             "type": "boolean",
             "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
@@ -130,6 +201,10 @@
               "type": "string"
             },
             "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
           },
           "confirm": {
             "type": "boolean",
@@ -153,6 +228,10 @@
             },
             "description": "Arguments passed to the pure program, one by one"
           },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
+          },
           "confirm": {
             "type": "boolean",
             "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
@@ -174,6 +253,10 @@
               "type": "string"
             },
             "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
           },
           "confirm": {
             "type": "boolean",
@@ -197,6 +280,10 @@
             },
             "description": "Arguments passed to the pure program, one by one"
           },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
+          },
           "confirm": {
             "type": "boolean",
             "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
@@ -218,6 +305,10 @@
               "type": "string"
             },
             "description": "Arguments passed to the pure program, one by one"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"
           },
           "confirm": {
             "type": "boolean",

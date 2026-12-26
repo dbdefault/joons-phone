@@ -1,4 +1,4 @@
-﻿use std::process::ExitCode;
+use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
@@ -39,18 +39,42 @@ fn init_tracing() {
         .try_init();
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn run_sync_list() -> ExitCode {
+    let value = serde_json::json!({
+        "revision": REVISION,
+        "build_commit": joons_phone::BUILD_COMMIT,
+        "host": tools::host_info(),
+        "tools": tools::PROGRAMS.iter().map(|p| serde_json::json!({
+            "tool": p.tool, "program": p.name, "command": p.command, "default_command": p.command,
+            "read_only": p.read_only, "description": p.description,
+        })).collect::<Vec<_>>()
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&value).unwrap_or_default()
+    );
+    ExitCode::SUCCESS
+}
+
+fn main() -> ExitCode {
     init_tracing();
     let cli = Cli::parse();
-    let result = match cli.command {
-        Command::List => Ok(serde_json::json!({
-            "host": tools::host_info(),
-            "tools": tools::PROGRAMS.iter().map(|p| serde_json::json!({
-                "tool": p.tool, "program": p.name, "command": p.command,
-                "read_only": p.read_only, "description": p.description,
-            })).collect::<Vec<_>>()
-        })),
+    if matches!(cli.command, Command::List) {
+        return run_sync_list();
+    }
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to start runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    runtime.block_on(run_async(cli.command))
+}
+
+async fn run_async(command: Command) -> ExitCode {
+    let result = match command {
+        Command::List => unreachable!("handled synchronously before starting tokio"),
         Command::Run {
             tool,
             confirm,

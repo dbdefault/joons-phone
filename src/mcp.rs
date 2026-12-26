@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rmcp::model::{
@@ -10,18 +9,27 @@ use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ServerHandler, ServiceExt, transport::stdio};
 use serde_json::{Map, Value, json};
 
-use crate::tools::{self, PROGRAMS, PhoneError};
+use crate::tools::{self, PROGRAMS, PhoneError, Program};
 use crate::{MODULE, REVISION};
 
-fn schema() -> Arc<Map<String, Value>> {
-    let value = json!({
+fn schema(p: &Program) -> Arc<Map<String, Value>> {
+    let mut value = json!({
         "type": "object",
         "properties": {
             "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments passed to the pure program, one by one"},
+            "serial": {"type": "string", "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"},
+            "include_base64_in_json": {"type": "boolean", "description": "Optional legacy compatibility flag for phone.screenshot: include image.data_base64 in structured JSON in addition to MCP image content (default false)"},
             "confirm": {"type": "boolean", "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"}
         },
         "additionalProperties": false,
     });
+    let properties = value["properties"].as_object_mut().unwrap();
+    if !p.supports_serial() {
+        properties.remove("serial");
+    }
+    if p.tool != "phone.screenshot" {
+        properties.remove("include_base64_in_json");
+    }
     Arc::new(value.as_object().unwrap().clone())
 }
 
@@ -51,7 +59,7 @@ impl PhoneServer {
         PROGRAMS
             .iter()
             .map(|p| {
-                Tool::new(p.tool, p.description, schema())
+                Tool::new(p.tool, p.description, schema(p))
                     .with_annotations(annotations(p.read_only))
             })
             .collect()
@@ -59,11 +67,14 @@ impl PhoneServer {
 }
 
 fn map_err(e: PhoneError) -> ErrorData {
+    let data = Some(json!({
+        "host": tools::host_info(),
+    }));
     match e {
-        PhoneError::ApprovalRequired(_) | PhoneError::UnknownTool(_) => {
-            ErrorData::invalid_params(e.to_string(), None)
-        }
-        other => ErrorData::internal_error(other.to_string(), None),
+        PhoneError::ApprovalRequired(_)
+        | PhoneError::UnknownTool(_)
+        | PhoneError::InvalidArgument(_) => ErrorData::invalid_params(e.to_string(), data),
+        other => ErrorData::internal_error(other.to_string(), data),
     }
 }
 
@@ -86,43 +97,60 @@ impl ServerHandler for PhoneServer {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let args: BTreeMap<String, Value> =
-            request.arguments.unwrap_or_default().into_iter().collect();
-        let argv: Vec<String> = args
-            .get("args")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
+        let p = tools::program(request.name.as_ref())
+            .ok_or_else(|| map_err(PhoneError::UnknownTool(request.name.to_string())))?;
+        let args = request.arguments.unwrap_or_default();
+        let input_schema = schema(p);
+        for key in args.keys() {
+            if input_schema["properties"].get(key).is_none() {
+                return Err(ErrorData::invalid_params(
+                    format!("{key} is unsupported for {}", p.tool),
+                    None,
+                ));
+            }
+        }
+        let argv: Vec<String> = match args.get("args") {
+            None => Vec::new(),
+            Some(Value::Array(a)) => a
+                .iter()
+                .map(|v| {
+                    v.as_str().map(str::to_string).ok_or_else(|| {
+                        ErrorData::invalid_params("args must be an array of strings", None)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => {
+                return Err(ErrorData::invalid_params(
+                    "args must be an array of strings",
+                    None,
+                ));
+            }
+        };
+        let serial = args
+            .get("serial")
+            .map(|v| {
+                v.as_str()
+                    .ok_or_else(|| ErrorData::invalid_params("serial must be a string", None))
             })
-            .unwrap_or_default();
-        let confirm = args
-            .get("confirm")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        if PROGRAMS
-            .iter()
-            .any(|p| p.tool == request.name.as_ref() && p.read_only)
+            .transpose()?;
+        let serial = p.validated_serial(serial).map_err(map_err)?;
+        let boolean = |key: &str| match args.get(key) {
+            None => Ok(false),
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| ErrorData::invalid_params(format!("{key} must be a boolean"), None)),
+        };
+        let include_base64_in_json = boolean("include_base64_in_json")?;
+        let confirm = boolean("confirm")?;
+        if p.read_only
             && let Some(probe) = probe_response(request.name.as_ref())
         {
             return Ok(CallToolResult::structured(probe).into());
         }
-        let value = tools::run(request.name.as_ref(), &argv, confirm)
+        let value = tools::run_with_serial(request.name.as_ref(), &argv, confirm, serial)
             .await
             .map_err(map_err)?;
-        let mut result = CallToolResult::structured(value.clone());
-        // Screenshot PNG also travels as real MCP image content.
-        if let Some(data) = value
-            .get("image")
-            .and_then(|i| i.get("data_base64"))
-            .and_then(Value::as_str)
-        {
-            result
-                .content
-                .push(ContentBlock::image(data.to_string(), "image/png"));
-        }
-        Ok(result.into())
+        Ok(build_call_tool_result(value, include_base64_in_json).into())
     }
 }
 
@@ -130,4 +158,98 @@ pub async fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
     let server = PhoneServer;
     server.serve(stdio()).await?.waiting().await?;
     Ok(())
+}
+
+fn build_call_tool_result(mut value: Value, include_base64_in_json: bool) -> CallToolResult {
+    let image_data = value
+        .get_mut("image")
+        .and_then(Value::as_object_mut)
+        .and_then(|img| {
+            let data = if include_base64_in_json {
+                img.get("data_base64")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            } else {
+                img.remove("data_base64")
+                    .and_then(|v| v.as_str().map(str::to_owned))
+            };
+            if data.is_some() {
+                img.insert(
+                    "delivery".to_string(),
+                    json!(if include_base64_in_json {
+                        "mcp_image_content_and_json"
+                    } else {
+                        "mcp_image_content"
+                    }),
+                );
+            }
+            data
+        });
+    let mut result = CallToolResult::structured(value);
+    if let Some(data) = image_data {
+        result.content.push(ContentBlock::image(data, "image/png"));
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+
+    #[test]
+    fn screenshot_result_avoids_tripling_png_by_default_and_supports_legacy_compat() {
+        let mut png = Vec::new();
+        png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        png.extend_from_slice(&vec![0xAB; 4096]);
+        png.extend_from_slice(b"\x00\x00\x00\x00IEND\xaeB`\x82");
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+        let raw_payload = json!({
+            "tool": "phone.screenshot",
+            "status": "ok",
+            "image": {
+                "mime_type": "image/png",
+                "bytes": png.len(),
+                "data_base64": b64,
+            }
+        });
+
+        let default_res = build_call_tool_result(raw_payload.clone(), false);
+        let default_json = serde_json::to_string(&default_res).unwrap();
+        assert_eq!(default_json.matches(&b64).count(), 1);
+        let structured = default_res.structured_content.as_ref().unwrap();
+        assert!(structured["image"].get("data_base64").is_none());
+        assert_eq!(structured["image"]["bytes"], png.len());
+        assert_eq!(structured["image"]["delivery"], "mcp_image_content");
+        // Verify the single MCP image block decodes losslessly back to the exact PNG bytes
+        let img_block = default_res
+            .content
+            .iter()
+            .find_map(|c| c.as_image())
+            .expect("MCP image block present");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(&img_block.data)
+            .unwrap();
+        assert_eq!(decoded, png);
+
+        let compat_res = build_call_tool_result(raw_payload, true);
+        let compat_json = serde_json::to_string(&compat_res).unwrap();
+        assert!(compat_json.len() > default_json.len() * 2);
+        let compat_structured = compat_res.structured_content.as_ref().unwrap();
+        assert_eq!(compat_structured["image"]["data_base64"], b64);
+        assert_eq!(
+            compat_structured["image"]["delivery"],
+            "mcp_image_content_and_json"
+        );
+    }
+
+    #[test]
+    fn map_err_attaches_structured_host_on_io_error() {
+        let err = map_err(PhoneError::Io(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "adb timed out",
+        )));
+        let data = err.data.expect("structured error data");
+        assert!(!data["host"]["hostname"].as_str().unwrap_or("").is_empty());
+    }
 }
