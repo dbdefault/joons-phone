@@ -430,7 +430,7 @@ pub async fn run_with_serial(
             Some(AdbServerProbe::Running) | None => {}
         }
     }
-    let mut cmd = Command::new(&command);
+    let mut cmd = background_async(&command);
     cmd.kill_on_drop(true);
     if let Some(s) = applied_serial {
         cmd.args(["-s", s]);
@@ -515,6 +515,20 @@ pub async fn run_with_serial(
     }
     Ok(result)
 }
+
+/// Keep CLI children off the interactive desktop, including redirected commands.
+fn background_async(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let command = Command::new(program);
+    #[cfg(windows)]
+    {
+        let mut command = command;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        command
+    }
+    #[cfg(not(windows))]
+    command
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
