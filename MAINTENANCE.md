@@ -153,9 +153,11 @@ These are future, authorized procedures; no action is implied by this guide.
 
 For `phone.list`, `phone.status` and `phone.screenshot`, omitting confirmation
 or passing false performs only the existing local `host:version` probe. A
-valid TCP port from `ADB_SERVER_SOCKET` takes precedence over
-`ANDROID_ADB_SERVER_PORT`. The default is 5037. The probe checks 127.0.0.1,
-even if a different host is named. A refused connection reports
+configured ADB_SERVER_SOCKET takes precedence over ANDROID_ADB_SERVER_PORT.
+The default is port 5037. The probe supports tcp:PORT, tcp:localhost:PORT and
+tcp:127.0.0.1:PORT. Remote sockets, other transports, IPv6 and invalid ports
+return adb_server_unknown with probe_state=unsupported_socket and a null
+address. No connection is attempted for these endpoints. A refused connection reports
 `adb_server_not_running`. A timeout (2.5 seconds), malformed reply or a valid
 reply with unverified client compatibility reports `adb_server_unknown`.
 Check `adb_server.probe_state`. Even when `running` is true, the server can

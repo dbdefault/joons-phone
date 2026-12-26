@@ -265,32 +265,30 @@ pub fn host_info() -> Value {
     })
 }
 
-/// adb server port: $ANDROID_ADB_SERVER_PORT, else $ADB_SERVER_SOCKET
-/// (tcp:HOST:PORT), else the adb default 5037.
-fn parse_adb_socket_port(socket_env: Option<&str>) -> Option<u16> {
-    let rest = socket_env.and_then(|v| v.trim().strip_prefix("tcp:"))?;
-    let (_, p) = rest.rsplit_once(':')?;
-    let port = p.parse::<u16>().ok()?;
-    (port != 0).then_some(port)
+/// Only probe the IPv4 loopback endpoint we can identify unambiguously.
+/// Never reinterpret a remote or unsupported socket as a local server.
+fn adb_server_port_from(port_env: Option<&str>, socket_env: Option<&str>) -> Option<u16> {
+    if let Some(socket) = socket_env {
+        let target = socket.strip_prefix("tcp:")?;
+        let digits = match target.rsplit_once(':') {
+            Some(("localhost" | "127.0.0.1", port)) => port,
+            None => target,
+            _ => return None,
+        };
+        return digits.parse::<u16>().ok().filter(|p| *p != 0);
+    }
+    match port_env {
+        None => Some(5037),
+        Some(value) => value.trim().parse::<u16>().ok().filter(|p| *p != 0),
+    }
 }
 
-fn adb_server_port_from(port_env: Option<&str>, socket_env: Option<&str>) -> u16 {
-    // Match upstream ADB CLI precedence: ADB_SERVER_SOCKET takes precedence over ANDROID_ADB_SERVER_PORT.
-    if let Some(p) = parse_adb_socket_port(socket_env) {
-        return p;
-    }
-    if let Some(p) = port_env.and_then(|v| v.trim().parse::<u16>().ok())
-        && p != 0
-    {
-        return p;
-    }
-    5037
-}
-
-fn adb_server_port() -> u16 {
+fn adb_server_port() -> Option<u16> {
+    let port = std::env::var_os("ANDROID_ADB_SERVER_PORT");
+    let socket = std::env::var_os("ADB_SERVER_SOCKET");
     adb_server_port_from(
-        std::env::var("ANDROID_ADB_SERVER_PORT").ok().as_deref(),
-        std::env::var("ADB_SERVER_SOCKET").ok().as_deref(),
+        port.as_ref().map(|v| v.to_str().unwrap_or_default()),
+        socket.as_ref().map(|v| v.to_str().unwrap_or_default()),
     )
 }
 
@@ -388,30 +386,41 @@ pub async fn run_with_serial(
     }
     let command = std::env::var(p.env_key).unwrap_or_else(|_| p.command.to_string());
     let is_adb = p.command == "adb";
-    let port = adb_server_port();
+    let port = if is_adb { adb_server_port() } else { None };
+    let address = port.map(|p| format!("127.0.0.1:{p}"));
     if is_adb && p.read_only && !confirm {
         // Even a valid reply cannot rule out an incompatible client restarting
         // the server, or the server disappearing before the client connects.
-        let (status, running, state, note) = match probe_adb_server(port).await {
-            AdbServerProbe::NotRunning => (
+        let probe = match port {
+            Some(port) => Some(probe_adb_server(port).await),
+            None => None,
+        };
+        let (status, running, state, note) = match probe {
+            None => (
+                "adb_server_unknown",
+                None,
+                "unsupported_socket",
+                "This adb endpoint cannot be checked by the local probe. No connection was attempted.",
+            ),
+            Some(AdbServerProbe::NotRunning) => (
                 "adb_server_not_running",
                 Some(false),
                 "connection_refused",
                 "The local connection was refused.",
             ),
-            AdbServerProbe::Running => (
+            Some(AdbServerProbe::Running) => (
                 "adb_server_unknown",
                 Some(true),
                 "compatibility_unverified",
                 "A local adb server replied. Client compatibility and continued availability are unknown.",
             ),
-            AdbServerProbe::UnknownTimeout => (
+            Some(AdbServerProbe::UnknownTimeout) => (
                 "adb_server_unknown",
                 None,
                 "timeout",
                 "The local adb probe timed out.",
             ),
-            AdbServerProbe::UnknownError => (
+            Some(AdbServerProbe::UnknownError) => (
                 "adb_server_unknown",
                 None,
                 "probe_error",
@@ -424,7 +433,7 @@ pub async fn run_with_serial(
             "status": status, "exit_code": null, "stdout": "", "stderr": "",
             "adb_server": {
                 "running": running, "probe_state": state, "started_by_this_call": false,
-                "address": format!("127.0.0.1:{port}"),
+                "address": address,
                 "note": format!("{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."),
             },
         }));
@@ -500,7 +509,7 @@ pub async fn run_with_serial(
         result["adb_server"] = json!({
             "probe_state": "not_checked",
             "started_by_this_call": null,
-            "address": format!("127.0.0.1:{port}"),
+            "address": address,
         });
     }
     Ok(result)
@@ -575,14 +584,27 @@ mod tests {
 
     #[test]
     fn adb_port_from_env() {
-        assert_eq!(adb_server_port_from(None, None), 5037);
-        assert_eq!(adb_server_port_from(Some("5038"), None), 5038);
-        assert_eq!(adb_server_port_from(None, Some("tcp:localhost:5039")), 5039);
-        assert_eq!(adb_server_port_from(Some("junk"), None), 5037);
-        assert_eq!(
-            adb_server_port_from(Some("5038"), Some("tcp:localhost:5039")),
-            5039
-        );
+        assert_eq!(adb_server_port_from(None, None), Some(5037));
+        assert_eq!(adb_server_port_from(Some("5038"), None), Some(5038));
+        for local in ["tcp:5039", "tcp:localhost:5039", "tcp:127.0.0.1:5039"] {
+            assert_eq!(adb_server_port_from(Some("5038"), Some(local)), Some(5039));
+        }
+        for socket in [
+            "",
+            "tcp:other.invalid:5039",
+            "tcp:[::1]:5039",
+            "tcp:localhost:0",
+            "tcp:bad",
+            "localfilesystem:/tmp/example",
+            "tcp:0.0.0.0:5037",
+        ] {
+            assert_eq!(
+                adb_server_port_from(Some("5038"), Some(socket)),
+                None,
+                "{socket}"
+            );
+        }
+        assert_eq!(adb_server_port_from(Some("junk"), None), None);
     }
 
     #[tokio::test]
@@ -614,6 +636,39 @@ mod tests {
     async fn mutating_tool_requires_approval() {
         let err = run("phone.tap", &[], false).await.unwrap_err();
         assert!(err.to_string().contains("APPROVAL_REQUIRED"));
+    }
+
+    #[tokio::test]
+    async fn unsupported_adb_sockets_never_probe_a_local_port() {
+        let _guard = ENV_LOCK.lock().await;
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let saved = std::env::var_os("ADB_SERVER_SOCKET");
+        unsafe {
+            std::env::set_var("ADB_SERVER_SOCKET", format!("tcp:other.invalid:{port}"));
+        }
+        let result =
+            tokio::time::timeout(Duration::from_secs(1), run("phone.list", &[], false)).await;
+        match saved {
+            Some(v) => unsafe { std::env::set_var("ADB_SERVER_SOCKET", v) },
+            None => unsafe { std::env::remove_var("ADB_SERVER_SOCKET") },
+        }
+        let v = result
+            .expect("should not wait for a local response")
+            .unwrap();
+        assert_eq!(v["status"], "adb_server_unknown");
+        assert_eq!(v["adb_server"]["probe_state"], "unsupported_socket");
+        assert!(v["adb_server"]["address"].is_null());
+        assert!(v["adb_server"]["running"].is_null());
+        assert_eq!(v["adb_server"]["started_by_this_call"], false);
+        assert!(!v.to_string().contains("other.invalid"));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
