@@ -61,7 +61,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (list)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). Does not start the adb server: if it is not already running, returns status adb_server_not_running unless confirm=true.",
+        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true. adb_server_not_running and adb_server_unknown are not zero-device results.",
         read_only: true,
         fixed_args: &["devices", "-l"],
     },
@@ -70,7 +70,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (status)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. Does not start the adb server unless confirm=true. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings.",
+        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings.",
         read_only: true,
         fixed_args: &["shell", "dumpsys", "battery"],
     },
@@ -79,7 +79,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (screenshot)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. Does not start the adb server unless confirm=true.",
+        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true.",
         read_only: true,
         fixed_args: &["exec-out", "screencap", "-p"],
     },
@@ -88,7 +88,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (tap)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Tap coordinates on the default display of a single connected phone: args x y. Approval required.",
+        description: "Tap a point on the selected device. Pass coordinates as strings in args, for example [\"100\",\"200\"]. Approval required.",
         read_only: false,
         fixed_args: &["shell", "input", "tap"],
     },
@@ -97,7 +97,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (swipe)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Swipe on the default display of a single connected phone: args x1 y1 x2 y2 [ms]. Approval required.",
+        description: "Swipe on the selected device. Pass x1, y1, x2, y2 and optional duration in ms as strings in args, for example [\"100\",\"500\",\"100\",\"200\",\"300\"]. Approval required.",
         read_only: false,
         fixed_args: &["shell", "input", "swipe"],
     },
@@ -106,7 +106,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (type)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Type text via raw ADB input text (ASCII/shell-escaped key input; non-ASCII may be dropped). Args: text. Approval required.",
+        description: "Use ADB input text for non-sensitive text. Non-ASCII input may be dropped. The reply masks args. Approval required.",
         read_only: false,
         fixed_args: &["shell", "input", "text"],
     },
@@ -124,7 +124,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (app install)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Install APK via adb install. Approval required.",
+        description: "Install an APK using adb install. Pass args with the APK path on the selected target PC. Approval required.",
         read_only: false,
         fixed_args: &["install"],
     },
@@ -151,7 +151,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "scrcpy",
         command: "scrcpy",
         env_key: "JOONS_PHONE_SCRCPY_CMD",
-        description: "Mirror/control phone screen with scrcpy GUI window on the selected target PC (does not stream video over MCP). Approval required.",
+        description: "Mirror/control phone screen with scrcpy GUI window on the selected target PC (does not stream video over MCP). Choose a device with --serial in scrcpy args. This opens a window on the target PC. Approval required.",
         read_only: false,
         fixed_args: &[],
     },
@@ -160,7 +160,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Maestro",
         command: "maestro",
         env_key: "JOONS_PHONE_MAESTRO_CMD",
-        description: "Mobile UI automation with Maestro. Approval required.",
+        description: "Run a short Maestro command. The wrapper stops waiting after 60 seconds. A timeout leaves the test result unknown. Approval required.",
         read_only: false,
         fixed_args: &[],
     },
@@ -169,7 +169,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Appium",
         command: "appium",
         env_key: "JOONS_PHONE_APPIUM_CMD",
-        description: "Mobile app automation server Appium. Approval required.",
+        description: "Run a finite Appium command with a 60-second deadline. No persistent server address or session is returned. Approval required.",
         read_only: false,
         fixed_args: &[],
     },
@@ -178,7 +178,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Mobile MCP",
         command: "mobile-mcp",
         env_key: "JOONS_PHONE_MOBILE_MCP_CMD",
-        description: "Mobile MCP (mobile-next) device control. Approval required.",
+        description: "Run a finite mobile-mcp command with stdin closed and a 60-second deadline. Set JOONS_PHONE_MOBILE_MCP_CMD to the installed executable. This wrapper cannot maintain an MCP session. Approval required.",
         read_only: false,
         fixed_args: &[],
     },
@@ -326,11 +326,16 @@ async fn probe_adb_server_with_timeout(port: u16, limit: Duration) -> AdbServerP
         if stream.read_exact(&mut buf).await.is_err() {
             return AdbServerProbe::UnknownError;
         }
-        if &buf == b"OKAY" {
-            AdbServerProbe::Running
-        } else {
-            AdbServerProbe::UnknownError
+        // A bare OKAY is not a complete host:version response.
+        let mut payload = [0; 8];
+        if &buf != b"OKAY"
+            || stream.read_exact(&mut payload).await.is_err()
+            || &payload[..4] != b"0004"
+            || !payload[4..].iter().all(u8::is_ascii_hexdigit)
+        {
+            return AdbServerProbe::UnknownError;
         }
+        AdbServerProbe::Running
     };
     tokio::time::timeout(limit, probe)
         .await
@@ -371,6 +376,11 @@ pub async fn run_with_serial(
     if !p.read_only && !confirm {
         return Err(PhoneError::ApprovalRequired(p.name.to_string()));
     }
+    if tool == "phone.app_install" && !args.iter().any(|arg| !arg.trim().is_empty()) {
+        return Err(PhoneError::InvalidArgument(
+            "adb install requires args with an APK path on the target PC".into(),
+        ));
+    }
     if tool == "phone.file_pull" && !has_pull_destination(args) {
         return Err(PhoneError::InvalidArgument(
             "adb pull requires a remote source and explicit local destination".into(),
@@ -379,56 +389,45 @@ pub async fn run_with_serial(
     let command = std::env::var(p.env_key).unwrap_or_else(|_| p.command.to_string());
     let is_adb = p.command == "adb";
     let port = adb_server_port();
-    let server_before = if is_adb && p.read_only && !confirm {
-        Some(probe_adb_server(port).await)
-    } else {
-        None
-    };
-    // Read-only adb tools must not start the adb daemon as a side
-    // effect. Distinguish confirmed connection-refused (not running) from
-    // timeout/unknown probe outcomes; confirm=true (user approval) opts in
-    // to letting adb start its server.
     if is_adb && p.read_only && !confirm {
-        match server_before {
-            Some(AdbServerProbe::NotRunning) => {
-                return Ok(json!({
-                    "schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
-                    "command": command, "fixed_args": p.fixed_args, "args": args,
-                    "host": host_info(),
-                    "status": "adb_server_not_running",
-                    "adb_server": {
-                        "running": false,
-                        "probe_state": "connection_refused",
-                        "started_by_this_call": false,
-                        "address": format!("127.0.0.1:{port}"),
-                        "note": "No adb server is running on this host, so adb was not invoked and no daemon was started. This is not a 0-device result. Pass confirm=true after user approval to let adb start its server, or start it on this host first.",
-                    },
-                    "exit_code": null, "stdout": "", "stderr": "",
-                }));
-            }
-            Some(AdbServerProbe::UnknownTimeout) | Some(AdbServerProbe::UnknownError) => {
-                let probe_state = if server_before == Some(AdbServerProbe::UnknownTimeout) {
-                    "timeout"
-                } else {
-                    "probe_error"
-                };
-                return Ok(json!({
-                    "schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
-                    "command": command, "fixed_args": p.fixed_args, "args": args,
-                    "host": host_info(),
-                    "status": "adb_server_unknown",
-                    "adb_server": {
-                        "running": null,
-                        "probe_state": probe_state,
-                        "started_by_this_call": false,
-                        "address": format!("127.0.0.1:{port}"),
-                        "note": "Could not confirm whether an adb server is running (probe timed out or returned an unexpected error), so adb was not invoked and no daemon was started. This is not a confirmed not-running or 0-device result.",
-                    },
-                    "exit_code": null, "stdout": "", "stderr": "",
-                }));
-            }
-            Some(AdbServerProbe::Running) | None => {}
-        }
+        // Even a valid reply cannot rule out an incompatible client restarting
+        // the server, or the server disappearing before the client connects.
+        let (status, running, state, note) = match probe_adb_server(port).await {
+            AdbServerProbe::NotRunning => (
+                "adb_server_not_running",
+                Some(false),
+                "connection_refused",
+                "The local connection was refused.",
+            ),
+            AdbServerProbe::Running => (
+                "adb_server_unknown",
+                Some(true),
+                "compatibility_unverified",
+                "A local adb server replied. Client compatibility and continued availability are unknown.",
+            ),
+            AdbServerProbe::UnknownTimeout => (
+                "adb_server_unknown",
+                None,
+                "timeout",
+                "The local adb probe timed out.",
+            ),
+            AdbServerProbe::UnknownError => (
+                "adb_server_unknown",
+                None,
+                "probe_error",
+                "No valid local adb version response was received.",
+            ),
+        };
+        return Ok(json!({
+            "schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
+            "command": command, "fixed_args": p.fixed_args, "args": args, "host": host_info(),
+            "status": status, "exit_code": null, "stdout": "", "stderr": "",
+            "adb_server": {
+                "running": running, "probe_state": state, "started_by_this_call": false,
+                "address": format!("127.0.0.1:{port}"),
+                "note": format!("{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."),
+            },
+        }));
     }
     let mut cmd = background_async(&command);
     cmd.kill_on_drop(true);
@@ -461,8 +460,15 @@ pub async fn run_with_serial(
     } else {
         None
     };
+    let redacted;
+    let reported_args = if p.tool == "phone.type" {
+        redacted = vec!["[redacted]".to_owned(); args.len()];
+        redacted.as_slice()
+    } else {
+        args
+    };
     let mut result = json!({"schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
-        "command": command, "fixed_args": p.fixed_args, "args": args,
+        "command": command, "fixed_args": p.fixed_args, "args": reported_args,
         "host": host_info(),
         "status": if output.status.success() { "ok" } else { "error" },
         "exit_code": output.status.code(),
@@ -490,23 +496,7 @@ pub async fn run_with_serial(
     if let Some(image) = image {
         result["image"] = image;
     }
-    if let Some(before) = server_before {
-        let running_before = match before {
-            AdbServerProbe::Running => json!(true),
-            AdbServerProbe::NotRunning => json!(false),
-            AdbServerProbe::UnknownTimeout | AdbServerProbe::UnknownError => json!(null),
-        };
-        let started_by_this_call = match before {
-            AdbServerProbe::Running => json!(false),
-            AdbServerProbe::NotRunning => json!(true),
-            AdbServerProbe::UnknownTimeout | AdbServerProbe::UnknownError => json!(null),
-        };
-        result["adb_server"] = json!({
-            "running_before_call": running_before,
-            "started_by_this_call": started_by_this_call,
-            "address": format!("127.0.0.1:{port}"),
-        });
-    } else if is_adb {
+    if is_adb {
         result["adb_server"] = json!({
             "probe_state": "not_checked",
             "started_by_this_call": null,
@@ -624,6 +614,55 @@ mod tests {
     async fn mutating_tool_requires_approval() {
         let err = run("phone.tap", &[], false).await.unwrap_err();
         assert!(err.to_string().contains("APPROVAL_REQUIRED"));
+    }
+
+    #[tokio::test]
+    async fn responding_server_does_not_authorize_a_client_restart() {
+        let _guard = ENV_LOCK.lock().await;
+        for (reply, state) in [
+            ("OKAY00040029", "compatibility_unverified"),
+            ("OKAY00040010", "compatibility_unverified"),
+            ("OKAY", "probe_error"),
+            ("OKAY0004zzzz", "probe_error"),
+            ("FAIL", "probe_error"),
+        ] {
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let peer = tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut buf = [0; 16];
+                sock.read_exact(&mut buf).await.unwrap();
+                assert_eq!(&buf, b"000Chost:version");
+                sock.write_all(reply.as_bytes()).await.unwrap();
+            });
+            let vars = [
+                (
+                    "JOONS_PHONE_ADB_CMD",
+                    "joons-phone-must-not-run".to_string(),
+                ),
+                ("ADB_SERVER_SOCKET", format!("tcp:localhost:{port}")),
+            ];
+            let saved = vars.each_ref().map(|(k, _)| std::env::var_os(k));
+            for (k, v) in &vars {
+                unsafe { std::env::set_var(k, v) };
+            }
+            let result = run("phone.list", &[], false).await;
+            for ((k, _), v) in vars.iter().zip(saved) {
+                match v {
+                    Some(v) => unsafe { std::env::set_var(k, v) },
+                    None => unsafe { std::env::remove_var(k) },
+                }
+            }
+            peer.await.unwrap();
+            let v = result.unwrap();
+            assert_eq!(v["status"], "adb_server_unknown");
+            assert_eq!(v["adb_server"]["probe_state"], state);
+            assert_eq!(v["adb_server"]["started_by_this_call"], false);
+            assert!(v["exit_code"].is_null());
+            assert!(v.get("device_summary").is_none());
+        }
     }
 
     #[tokio::test]

@@ -38,7 +38,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -82,7 +82,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -130,7 +130,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -156,7 +156,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -182,7 +182,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -208,7 +208,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -234,7 +234,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -252,7 +252,8 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 1
           },
           "serial": {
             "type": "string",
@@ -260,10 +261,13 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {
@@ -286,7 +290,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -312,7 +316,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -334,7 +338,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -356,7 +360,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -378,7 +382,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -400,7 +404,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false
@@ -422,7 +426,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"
+            "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
         "additionalProperties": false

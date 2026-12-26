@@ -38,11 +38,11 @@ expose data. Other entries require explicit approval and `confirm: true` or
 | `phone.list` | `adb devices -l` | R; adb arguments |
 | `phone.status` | `adb shell dumpsys battery` | R; adb arguments |
 | `phone.screenshot` | `adb exec-out screencap -p` | R; adb arguments |
-| `phone.tap` | `adb shell input tap` | approval; x y |
+| `phone.tap` | `adb shell input tap` | approval with string coordinates, e.g. `["100","200"]` |
 | `phone.swipe` | `adb shell input swipe` | approval; x1 y1 x2 y2 and optional duration |
 | `phone.type` | `adb shell input text` | approval; text |
 | `phone.app_launch` | `adb shell monkey -p` | approval; package and further monkey arguments |
-| `phone.app_install` | `adb install` | approval; APK arguments |
+| `phone.app_install` | `adb install` | approval and required args containing the APK path on the selected target PC |
 | `phone.file_push` / `phone.file_pull` | `adb push` / `adb pull` | approval; source and destination |
 | `phone.scrcpy` | `scrcpy` | approval; program arguments |
 | `phone.maestro` | `maestro` | approval; program arguments |
@@ -66,7 +66,7 @@ details must be checked for the particular deployment.
 
 | Tools | External dependency and platform considerations |
 |---|---|
-| `phone.list`, `phone.status`, `phone.screenshot`, `phone.tap`, `phone.swipe`, `phone.type`, `phone.app_launch`, `phone.app_install`, `phone.file_push`, `phone.file_pull` | Host `adb` plus an Android connection and appropriate device authorization; USB drivers/permissions differ between Windows and Linux. Read-only calls first probe the host's local adb server. |
+| `phone.list`, `phone.status`, `phone.screenshot`, `phone.tap`, `phone.swipe`, `phone.type`, `phone.app_launch`, `phone.app_install`, `phone.file_push`, `phone.file_pull` | Host `adb` plus an Android connection and appropriate device authorization; USB drivers/permissions differ between Windows and Linux. Without confirmation a read only probes the local server. |
 | `phone.scrcpy` | Host `scrcpy` and its own device, display and adb prerequisites; GUI availability and supported host builds depend on upstream. |
 | `phone.maestro` | Host `maestro`; its runtime, mobile target and supported host versions are external requirements, not checked by this module. |
 | `phone.appium` | Host `appium`; server runtime, drivers and device setup are external and platform-specific. |
@@ -75,9 +75,10 @@ details must be checked for the particular deployment.
 
 ## Examples and results
 
-`joons-phone run phone.list` is a real device query only when an adb server is
-already responding; it may reveal device identifiers. Obtain permission before
-querying a real device. `joons-phone serve` starts the MCP stdio server; keep
+`joons-phone run phone.list` only probes the local adb endpoint. Obtain
+permission before a real device query, including a possible server start or
+restart. The approved CLI form is `joons-phone run phone.list --confirm`.
+A listing can reveal device identifiers. `joons-phone serve` starts the MCP stdio server; keep
 stdout reserved for the protocol. Example MCP tool call arguments for
 `phone.list`: `{}`. For a safe synthetic integration check set
 `JOONS_CONTRACT_PROBE=1` in the MCP server environment and call `phone.list`
@@ -87,6 +88,13 @@ and proves neither device connectivity nor actual tool availability.
 
 Normal results contain `schema_version`, `tool`, `program`, `command`,
 `fixed_args`, `args`, `host`, `status`, `exit_code`, `stdout` and `stderr`.
+For `phone.type`, each response argument is replaced with `[redacted]`.
+The upstream process still receives the input. Avoid sensitive text since
+command lines and program output can expose it.
+
+The wrapper closes stdin and waits up to 60 seconds. Appium and Mobile MCP
+calls do not establish persistent server sessions. A Maestro timeout leaves
+the test outcome unknown.
 Valid screenshot PNG bytes are returned as `image.data_base64` and MCP image
 content, not decoded text. Screenshots and process output can contain secrets.
 A nonzero child exit produces a result with `status: error`; CLI process
@@ -143,16 +151,23 @@ These are future, authorized procedures; no action is implied by this guide.
 
 ## Diagnosis and privacy
 
-Unconfirmed read-only adb calls first speak `host:version` to localhost: the
-port is `ANDROID_ADB_SERVER_PORT`, else the port parsed from
-`ADB_SERVER_SOCKET`, else 5037. The check always uses `127.0.0.1`, including
-when the socket variable names another host. A 500 ms timeout or non-adb
-listener gives `adb_server_not_running`, no adb invocation and null exit code;
-this is not an empty device list. After explicit approval, `confirm` allows
-adb to start its server. Host identity prefers `JOONS_HOSTNAME`, then OS
-variables and `/etc/hostname`; it is a label, not proof of machine identity.
-`started_by_this_call` is derived from the earlier probe, not independently
-verified daemon creation.
+For `phone.list`, `phone.status` and `phone.screenshot`, omitting confirmation
+or passing false performs only the existing local `host:version` probe. A
+valid TCP port from `ADB_SERVER_SOCKET` takes precedence over
+`ANDROID_ADB_SERVER_PORT`. The default is 5037. The probe checks 127.0.0.1,
+even if a different host is named. A refused connection reports
+`adb_server_not_running`. A timeout (2.5 seconds), malformed reply or a valid
+reply with unverified client compatibility reports `adb_server_unknown`.
+Check `adb_server.probe_state`. Even when `running` is true, the server can
+exit or an incompatible client can restart it. No client is invoked in these
+cases. Device state remains unknown.
+
+With explicit approval, `confirm=true` allows the real command, including
+possible server startup or restart. The result leaves `started_by_this_call`
+null because the wrapper does not observe daemon changes. Only a completed
+listing with `status=ok` and `device_summary.total=0` reports an empty list.
+Host identity prefers `JOONS_HOSTNAME`, then OS variables and `/etc/hostname`.
+A hostname is only a label.
 
 `APPROVAL_REQUIRED` means stop and obtain consent, not retry blindly. Missing
 executable errors identify the relevant override; other spawn failures are

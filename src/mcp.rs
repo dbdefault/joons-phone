@@ -22,6 +22,23 @@ fn supports_argument(p: &Program, key: &str) -> bool {
 }
 
 #[test]
+fn commands_document_argument_types_and_execution_limits() {
+    for (tool, hint) in [
+        ("phone.tap", r#"["100","200"]"#),
+        ("phone.swipe", r#"["100","500","100","200","300"]"#),
+        ("phone.scrcpy", "--serial"),
+        ("phone.maestro", "60 seconds"),
+        ("phone.appium", "persistent"),
+        ("phone.mobile_mcp", "stdin"),
+    ] {
+        assert!(
+            tools::program(tool).unwrap().description.contains(hint),
+            "{tool}"
+        );
+    }
+}
+
+#[test]
 fn supported_arguments_match_every_advertised_schema() {
     for p in PROGRAMS {
         let input = schema(p);
@@ -51,7 +68,7 @@ fn schema(p: &Program) -> Arc<Map<String, Value>> {
             "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments passed to the pure program, one by one"},
             "serial": {"type": "string", "description": "Optional ADB device serial selector (from phone.list) passed as adb -s <serial> before the subcommand"},
             "include_base64_in_json": {"type": "boolean", "description": "Optional legacy compatibility flag for phone.screenshot: include image.data_base64 in structured JSON in addition to MCP image content (default false)"},
-            "confirm": {"type": "boolean", "description": "User approval for state-changing tools; for read-only adb tools, also allows adb to start its server daemon if none is running"}
+            "confirm": {"type": "boolean", "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"}
         },
         "additionalProperties": false,
     });
@@ -61,6 +78,10 @@ fn schema(p: &Program) -> Arc<Map<String, Value>> {
     }
     if p.tool != "phone.screenshot" {
         properties.remove("include_base64_in_json");
+    }
+    if p.tool == "phone.app_install" {
+        value["required"] = json!(["args"]);
+        value["properties"]["args"]["minItems"] = json!(1);
     }
     Arc::new(value.as_object().unwrap().clone())
 }

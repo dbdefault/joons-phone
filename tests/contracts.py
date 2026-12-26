@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,10 +16,15 @@ SERIAL_TOOLS = {
 }
 
 
-def main():
-    env = dict(os.environ, JOONS_CONTRACT_PROBE="1")
+def check(directory):
+    # Replace adb with the interpreter. Only a local script named "shell"
+    # receives the "input text" fixture, and no device is connected.
+    env = dict(os.environ, JOONS_CONTRACT_PROBE="1", JOONS_PHONE_ADB_CMD=sys.executable)
+    (Path(directory) / "shell").write_text(
+        "import sys\nassert sys.argv[1:] == ['input', 'text', 'synthetic-text']\nprint('received')\n",
+        encoding="utf-8")
     with subprocess.Popen([BINARY, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          encoding="utf-8", env=env) as proc:
+                          encoding="utf-8", env=env, cwd=directory) as proc:
         request_id = 0
 
         def rpc(method, params, notification=False):
@@ -64,6 +71,18 @@ def main():
                         continue
                     error = call({key: value})["error"]
                     assert error["code"] == -32602 and key in error["message"], (name, key, error)
+                if name == "phone.type":
+                    response = call({"args": ["synthetic-text"], "confirm": True})
+                    payload = response["result"]["structuredContent"]
+                    assert payload["exit_code"] == 0 and payload["stdout"].strip() == "received"
+                    assert payload["args"] == ["[redacted]"]
+                    assert "synthetic-text" not in json.dumps(response)
+                if name == "phone.app_install":
+                    assert schema.get("required") == ["args"]
+                    assert schema["properties"]["args"]["minItems"] == 1
+                    for inputs in ({}, {"args": []}, {"args": [" "]}):
+                        result = call({**inputs, "confirm": True})
+                        assert result["error"]["code"] == -32602
                 arguments = {"serial": "TEST-1"} if "serial" in props else {}
                 if name == "phone.screenshot":
                     arguments["include_base64_in_json"] = True
@@ -79,4 +98,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory() as tmp:
+        check(tmp)
