@@ -192,7 +192,7 @@
     },
     {
       "category": "Phone",
-      "description": "Pull file from phone via adb pull. Approval required.",
+      "description": "Pull file from phone via adb pull onto the selected target PC. Supply both remote source and local destination paths. Approval required.",
       "id": "phone.file_pull",
       "metadata_only": true,
       "input_schema": {

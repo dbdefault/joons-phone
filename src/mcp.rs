@@ -12,6 +12,38 @@ use serde_json::{Map, Value, json};
 use crate::tools::{self, PROGRAMS, PhoneError, Program};
 use crate::{MODULE, REVISION};
 
+fn supports_argument(p: &Program, key: &str) -> bool {
+    match key {
+        "args" | "confirm" => true,
+        "serial" => p.supports_serial(),
+        "include_base64_in_json" => p.tool == "phone.screenshot",
+        _ => false,
+    }
+}
+
+#[test]
+fn supported_arguments_match_every_advertised_schema() {
+    for p in PROGRAMS {
+        let input = schema(p);
+        let props = input["properties"].as_object().unwrap();
+        for key in [
+            "args",
+            "confirm",
+            "serial",
+            "include_base64_in_json",
+            "unknown",
+        ] {
+            assert_eq!(
+                supports_argument(p, key),
+                props.contains_key(key),
+                "{} {key}",
+                p.tool
+            );
+        }
+        assert!(props.keys().all(|key| supports_argument(p, key)));
+    }
+}
+
 fn schema(p: &Program) -> Arc<Map<String, Value>> {
     let mut value = json!({
         "type": "object",
@@ -100,9 +132,8 @@ impl ServerHandler for PhoneServer {
         let p = tools::program(request.name.as_ref())
             .ok_or_else(|| map_err(PhoneError::UnknownTool(request.name.to_string())))?;
         let args = request.arguments.unwrap_or_default();
-        let input_schema = schema(p);
         for key in args.keys() {
-            if input_schema["properties"].get(key).is_none() {
+            if !supports_argument(p, key) {
                 return Err(ErrorData::invalid_params(
                     format!("{key} is unsupported for {}", p.tool),
                     None,
