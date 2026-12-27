@@ -8,6 +8,10 @@ JOONS 3.0 phone module. Pure open-source programs exposed as separate tools: adb
 
 Every result names the executing host (`host.hostname`, from `JOONS_HOSTNAME` if set, else the OS hostname), so an empty device list is always tied to a specific PC. For `phone.list`, `phone.status` and `phone.screenshot`, the default is a local server probe only. A responding server can still be restarted by an incompatible client. Inspect `adb_server.probe_state` when no query ran. Only an approved listing with `status=ok` and `device_summary.total=0` indicates zero devices. Use `confirm=true` (CLI `--confirm`) only after obtaining approval for the requested action and a possible server start or restart.
 
+For a default probe, `adb_server.protocol_version` is the numeric version observed in a valid local reply. It cannot establish uptime. An approved command may report daemon startup or a client version mismatch on stderr. See `adb_server.startup_report` and `version_mismatch_reported`. An absent message leaves the cause of a restart open.
+
+After an approved list call, check `device_summary.verified` and `state`. A missing or malformed listing has a null count. `authorizing` means an authorization exchange is in progress. For `unauthorized`, check the prompt on the intended device. Request an approved `phone.list` on the same host after the exchange finishes. If several devices are listed, select an online serial explicitly. On command failure, `device_issue` may suggest the next check. The wrapper neither grants approval nor repeats a command.
+
 `phone.screenshot` returns the PNG as MCP image content. Pass `include_base64_in_json=true` to also receive `image.data_base64` in the structured result. Device-specific ADB tools accept an optional `serial` from `phone.list`.
 
 Tools: phone.list, phone.status, phone.screenshot, phone.tap, phone.swipe, phone.type, phone.app_launch, phone.app_install, phone.file_push, phone.file_pull, phone.scrcpy, phone.maestro, phone.appium, phone.mobile_mcp, phone.artemis.

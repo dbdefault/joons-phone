@@ -61,7 +61,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (list)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results.",
+        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
         read_only: true,
         fixed_args: &["devices", "-l"],
     },
@@ -70,7 +70,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (status)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings.",
+        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
         read_only: true,
         fixed_args: &["shell", "dumpsys", "battery"],
     },
@@ -219,43 +219,8 @@ fn hostname_from(get: impl Fn(&str) -> Option<String>) -> String {
     "unknown".to_string()
 }
 
-/// Parse `adb devices -l` output into state counts without altering raw stdout.
-pub fn summarize_adb_devices(stdout: &str) -> Value {
-    let mut total = 0usize;
-    let mut online = 0usize;
-    let mut offline = 0usize;
-    let mut unauthorized = 0usize;
-    let mut other = 0usize;
-    for line in stdout.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty()
-            || trimmed.starts_with("List of devices attached")
-            || trimmed.starts_with('*')
-        {
-            continue;
-        }
-        let mut parts = trimmed.split_whitespace();
-        let Some(_serial) = parts.next() else {
-            continue;
-        };
-        let state = parts.next().unwrap_or("");
-        total += 1;
-        match state {
-            "device" => online += 1,
-            "offline" => offline += 1,
-            "unauthorized" => unauthorized += 1,
-            _ => other += 1,
-        }
-    }
-    json!({
-        "total": total,
-        "online": online,
-        "offline": offline,
-        "unauthorized": unauthorized,
-        "other": other,
-        "command_status_note": "status='ok' means the adb devices command succeeded; it does not mean a phone is connected or fully booted."
-    })
-}
+mod diagnostics;
+pub use diagnostics::summarize_adb_devices;
 
 pub fn host_info() -> Value {
     json!({
@@ -311,7 +276,7 @@ fn adb_server_port() -> Option<u16> {
 /// for an adb server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AdbServerProbe {
-    Running,
+    Running(u16),
     NotRunning,
     UnknownTimeout,
     UnknownError,
@@ -342,7 +307,13 @@ async fn probe_adb_server_with_timeout(port: u16, limit: Duration) -> AdbServerP
         {
             return AdbServerProbe::UnknownError;
         }
-        AdbServerProbe::Running
+        match std::str::from_utf8(&payload[4..])
+            .ok()
+            .and_then(|v| u16::from_str_radix(v, 16).ok())
+        {
+            Some(version) => AdbServerProbe::Running(version),
+            None => AdbServerProbe::UnknownError,
+        }
     };
     tokio::time::timeout(limit, probe)
         .await
@@ -404,6 +375,10 @@ pub async fn run_with_serial(
             Some(port) => Some(probe_adb_server(port).await),
             None => None,
         };
+        let version = match probe {
+            Some(AdbServerProbe::Running(version)) => Some(version),
+            _ => None,
+        };
         let (status, running, state, note) = match probe {
             None => (
                 "adb_server_unknown",
@@ -417,7 +392,7 @@ pub async fn run_with_serial(
                 "connection_refused",
                 "The local connection was refused.",
             ),
-            Some(AdbServerProbe::Running) => (
+            Some(AdbServerProbe::Running(_)) => (
                 "adb_server_unknown",
                 Some(true),
                 "compatibility_unverified",
@@ -442,6 +417,7 @@ pub async fn run_with_serial(
             "status": status, "exit_code": null, "stdout": "", "stderr": "",
             "adb_server": {
                 "running": running, "probe_state": state, "started_by_this_call": false,
+                "protocol_version": version,
                 "address": address,
                 "note": format!("{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."),
             },
@@ -515,7 +491,21 @@ pub async fn run_with_serial(
         result["image"] = image;
     }
     if is_adb {
+        let stderr = result["stderr"].as_str().unwrap_or("");
+        let startup = diagnostics::startup_report(stderr);
+        let mismatch = stderr.lines().any(|line| {
+            let msg = line.to_ascii_lowercase();
+            msg.contains("adb server version") && msg.contains("doesn't match")
+        });
+        if p.read_only
+            && !output.status.success()
+            && let Some(issue) = diagnostics::device_issue(stderr, startup)
+        {
+            result["device_issue"] = issue;
+        }
         result["adb_server"] = json!({
+            "startup_report": startup,
+            "version_mismatch_reported": mismatch,
             "probe_state": "not_checked",
             "started_by_this_call": null,
             "address": address,
@@ -629,14 +619,18 @@ mod tests {
         }
     }
 
+    // Reserve the port without listening. Closing a temporary listener
+    // would leave a window for a parallel fixture to reuse its port.
+    fn refused_endpoint() -> tokio::net::TcpSocket {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        socket
+    }
+
     #[tokio::test]
     async fn adb_probe_detects_only_a_real_adb_server() {
-        // Closed port: not running.
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
+        let closed = refused_endpoint();
+        let port = closed.local_addr().unwrap().port();
         assert_eq!(probe_adb_server(port).await, AdbServerProbe::NotRunning);
 
         // Fake adb server answering host:version with OKAY.
@@ -651,7 +645,7 @@ mod tests {
                 let _ = sock.write_all(b"OKAY00040029").await;
             }
         });
-        assert_eq!(probe_adb_server(port).await, AdbServerProbe::Running);
+        assert_eq!(probe_adb_server(port).await, AdbServerProbe::Running(41));
     }
 
     #[tokio::test]
@@ -696,12 +690,12 @@ mod tests {
     #[tokio::test]
     async fn responding_server_does_not_authorize_a_client_restart() {
         let _guard = ENV_LOCK.lock().await;
-        for (reply, state) in [
-            ("OKAY00040029", "compatibility_unverified"),
-            ("OKAY00040010", "compatibility_unverified"),
-            ("OKAY", "probe_error"),
-            ("OKAY0004zzzz", "probe_error"),
-            ("FAIL", "probe_error"),
+        for (reply, state, version) in [
+            ("OKAY00040029", "compatibility_unverified", Some(41)),
+            ("OKAY00040010", "compatibility_unverified", Some(16)),
+            ("OKAY", "probe_error", None),
+            ("OKAY0004zzzz", "probe_error", None),
+            ("FAIL", "probe_error", None),
         ] {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
                 .await
@@ -736,6 +730,7 @@ mod tests {
             let v = result.unwrap();
             assert_eq!(v["status"], "adb_server_unknown");
             assert_eq!(v["adb_server"]["probe_state"], state);
+            assert_eq!(v["adb_server"]["protocol_version"], json!(version));
             assert_eq!(v["adb_server"]["started_by_this_call"], false);
             assert!(v["exit_code"].is_null());
             assert!(v.get("device_summary").is_none());
@@ -747,11 +742,8 @@ mod tests {
         let _guard = ENV_LOCK.lock().await;
         // Point at a closed port and an existing executable: if adb
         // were invoked, the result would not be adb_server_not_running.
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
+        let closed = refused_endpoint();
+        let port = closed.local_addr().unwrap().port();
         let exe = std::env::current_exe().unwrap();
         unsafe {
             std::env::set_var("ANDROID_ADB_SERVER_PORT", port.to_string());

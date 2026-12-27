@@ -15,12 +15,12 @@
   "tools": [
     {
       "category": "Phone",
-      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results.",
+      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
       "id": "phone.list"
     },
     {
       "category": "Phone",
-      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server.",
+      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
       "id": "phone.status"
     },
     {

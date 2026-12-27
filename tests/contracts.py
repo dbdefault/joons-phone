@@ -17,6 +17,78 @@ SERIAL_TOOLS = {
 }
 
 
+
+def check_device_states(directory, rpc):
+    """Run Python fixtures under adb's fixed argv and count every process."""
+    root = Path(directory)
+    marker = root / "calls"
+    assert not marker.exists()
+    for filename, argv in (("devices", ["-l"]), ("shell", ["dumpsys", "battery"])):
+        (root / filename).write_text(
+            "import json, sys\nfrom pathlib import Path\n"
+            f"assert sys.argv[1:] == {argv!r}\n"
+            "with Path('calls').open('a') as f: f.write('x')\n"
+            "out,err,rc=json.loads(Path('reply').read_text())\n"
+            "sys.stdout.write(out)\nsys.stderr.write(err)\nsys.exit(rc)\n",
+            encoding="utf-8")
+    n = 0
+
+    def call(tool, out, err="", rc=0):
+        nonlocal n
+        (root / "reply").write_text(json.dumps([out, err, rc]), encoding="utf-8")
+        response = rpc("tools/call", {"name": tool, "arguments": {"confirm": True}})
+        n += 1
+        assert marker.read_text() == "x" * n, "one invocation per approved request"
+        data = response["result"]["structuredContent"]
+        assert data["exit_code"] == rc
+        assert data["adb_server"]["started_by_this_call"] is None
+        return data
+
+    header = "List of devices attached\n"
+    pending = call("phone.list", header + "example authorizing\n",
+                   "* daemon not running; starting now at tcp:5037\n* daemon started successfully\n")
+    summary = pending["device_summary"]
+    assert summary["authorizing"] == 1 and summary["other"] == 0
+    assert summary["state"] == "authorizing" and summary["verified"] is True
+    assert pending["adb_server"]["startup_report"] == "started"
+    assert pending["adb_server"]["version_mismatch_reported"] is False
+    assert "phone.list" in summary["next_step"]
+    assert "example" not in json.dumps(summary)
+    mismatch = call("phone.list", header, "adb server version (39) doesn't match this client (41); killing...\n* daemon started successfully *")
+    assert mismatch["adb_server"]["version_mismatch_reported"] is True
+    assert mismatch["adb_server"]["startup_report"] == "started"
+    for state in ("offline", "unauthorized", "device"):
+        data = call("phone.list", header + "example\t" + state + " usb:1\n")
+        assert data["device_summary"]["state"] == state
+        assert data["adb_server"]["startup_report"] == "not_reported"
+    mixed = call("phone.list", header + "a device\nb unauthorized\nc authorizing\nd offline\n")
+    info = mixed["device_summary"]
+    assert info["total"] == 4 and info["state"] == "mixed"
+    assert [info[k] for k in ("online", "unauthorized", "authorizing", "offline")] == [1, 1, 1, 1]
+    assert call("phone.list", header + "\n")["device_summary"]["state"] == "empty"
+    for raw in ("", "adb unavailable\n", header + "truncated\n", header + header):
+        bad = call("phone.list", raw)
+        assert bad["device_summary"]["verified"] is False
+        assert bad["device_summary"]["total"] is None
+        assert bad["device_summary"]["state"] == "unverified"
+    for message, code in [
+        ("adb: device unauthorized. Please check your device.", "unauthorized"),
+        ("error: device still authorizing", "authorizing"),
+        ("adb: device offline", "offline"),
+        ("error: more than one device/emulator", "selection_required"),
+        ("adb: no devices/emulators found", "not_found"),
+        ("error: failed to start daemon", "server_start_failed"),
+    ]:
+        data = call("phone.status", "", message, 1)
+        assert data["status"] == "error" and data["device_issue"]["state"] == code
+        assert "phone.list" in data["device_issue"]["next_step"]
+        if code == "server_start_failed":
+            assert data["adb_server"]["startup_report"] == "failed"
+        if code == "selection_required":
+            assert data["device_selection_required"] is True
+    assert "device_issue" not in call("phone.status", "", "error: unrelated", 1)
+    assert "device_issue" not in call("phone.status", "battery fixture\n", "device offline", 0)
+    print(f"Validated {n} fixture commands using {n} invocations")
 def check(directory, port=None):
     # Replace adb with the interpreter. Only a local script named "shell"
     # receives the "input text" fixture, and no device is connected.
@@ -57,6 +129,7 @@ def check(directory, port=None):
                     assert payload["adb_server"]["probe_state"] == "unsupported_socket", payload["adb_server"]["probe_state"]
                     assert payload["adb_server"]["address"] is None
                     assert "other.invalid" not in json.dumps(response)
+                check_device_states(directory, rpc)
                 return
             catalog = rpc("tools/list", {})["result"]["tools"]
             manifest = {t["id"]: t for t in json.loads((ROOT / "module.json").read_text())["tools"]}
