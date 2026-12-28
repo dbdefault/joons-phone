@@ -15,17 +15,17 @@
   "tools": [
     {
       "category": "Phone",
-      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
+      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results and return ok=false with isError=true. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
       "id": "phone.list"
     },
     {
       "category": "Phone",
-      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
+      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host. Unconfirmed adb state returns ok=false with isError=true. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
       "id": "phone.status"
     },
     {
       "category": "Phone",
-      "description": "Capture phone screen via adb, with an optional serial selector. Returns PNG image content. Pass include_base64_in_json=true to also include the PNG in structured JSON. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server.",
+      "description": "Capture phone screen via adb, with an optional serial selector. Returns PNG image content. Pass include_base64_in_json=true to also include the PNG in structured JSON. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Unconfirmed adb state returns ok=false with isError=true. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
       "id": "phone.screenshot"
     },
     {
@@ -223,7 +223,7 @@
     },
     {
       "category": "Phone",
-      "description": "Mirror/control phone screen with scrcpy. Choose a device with --serial in scrcpy args. This opens a window on the target PC. Approval required.",
+      "description": "Mirror/control phone screen with scrcpy. Choose a device with --serial in scrcpy args. This opens a window on the target PC. Approval required. A 2026-12-29 check found scrcpy --help on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. Other targets may differ. A missing program returns NOT_CONFIGURED. Help output may be truncated.",
       "id": "phone.scrcpy",
       "metadata_only": true,
       "input_schema": {
@@ -246,7 +246,7 @@
     },
     {
       "category": "Phone",
-      "description": "Run a short Maestro command. The wrapper stops waiting after 60 seconds. A timeout leaves the test result unknown. Approval required.",
+      "description": "Run a short Maestro command. The wrapper stops waiting after 20 seconds and returns a TIMEOUT error; a timeout leaves the test result unknown. Approval required. A 2026-12-29 check found Maestro --help on JOONS-FRANKFURT, JOONS-BRAIN and JOONS-SOUL; JOONS-TOKYO did not finish within the client wait. A missing program returns NOT_CONFIGURED.",
       "id": "phone.maestro",
       "metadata_only": true,
       "input_schema": {
@@ -269,7 +269,7 @@
     },
     {
       "category": "Phone",
-      "description": "Run a finite Appium command with a 60-second deadline. No persistent server address or session is returned. Approval required.",
+      "description": "Run a finite Appium command with a 60-second deadline. No persistent server address or session is returned. Approval required. A 2026-12-29 check found Appium --help on JOONS-FRANKFURT, JOONS-BRAIN and JOONS-SOUL; JOONS-TOKYO failed. A missing program returns NOT_CONFIGURED.",
       "id": "phone.appium",
       "metadata_only": true,
       "input_schema": {
@@ -292,7 +292,7 @@
     },
     {
       "category": "Phone",
-      "description": "Run a finite mobile-mcp command with stdin closed and a 60-second deadline. Set JOONS_PHONE_MOBILE_MCP_CMD to the installed executable. This wrapper cannot maintain an MCP session. Approval required.",
+      "description": "Run a finite mobile-mcp command with stdin closed and a 60-second deadline. Set JOONS_PHONE_MOBILE_MCP_CMD to the installed executable. This wrapper cannot maintain an MCP session. Approval required. A 2026-12-29 check found mobile-mcp missing on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. A missing program returns NOT_CONFIGURED.",
       "id": "phone.mobile_mcp",
       "metadata_only": true,
       "input_schema": {
@@ -315,7 +315,7 @@
     },
     {
       "category": "Phone",
-      "description": "Google ARTEMIS / JOONS phone app registry bridge. Approval required.",
+      "description": "Google ARTEMIS / JOONS phone app registry bridge. Approval required. A 2026-12-29 check found ARTEMIS missing on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. A missing program returns NOT_CONFIGURED.",
       "id": "phone.artemis",
       "metadata_only": true,
       "input_schema": {

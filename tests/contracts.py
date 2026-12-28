@@ -42,6 +42,12 @@ def check_device_states(directory, rpc):
         data = response["result"]["structuredContent"]
         assert data["exit_code"] == rc
         assert data["adb_server"]["started_by_this_call"] is None
+        if rc != 0 or data.get("ok") is False:
+            assert response["result"]["isError"] is True
+            assert data["ok"] is False
+        else:
+            assert response["result"].get("isError") is False
+            assert data["ok"] is True
         return data
 
     header = "List of devices attached\n"
@@ -126,6 +132,9 @@ def check(directory, port=None):
                     response = rpc("tools/call", {"name": name, "arguments": {}})
                     payload = response["result"]["structuredContent"]
                     assert payload["status"] == "adb_server_unknown", payload["status"]
+                    assert payload["ok"] is False
+                    assert response["result"]["isError"] is True
+                    assert "Device state is unknown" in payload["error"]
                     assert payload["adb_server"]["probe_state"] == "unsupported_socket", payload["adb_server"]["probe_state"]
                     assert payload["adb_server"]["address"] is None
                     assert "other.invalid" not in json.dumps(response)
@@ -162,8 +171,44 @@ def check(directory, port=None):
                     response = call({"args": ["synthetic-text"], "confirm": True})
                     payload = response["result"]["structuredContent"]
                     assert payload["exit_code"] == 0 and payload["stdout"].strip() == "received"
+                    assert payload["ok"] is True and response["result"].get("isError") is False
                     assert payload["args"] == ["[redacted]"]
                     assert "synthetic-text" not in json.dumps(response)
+                if name == "phone.artemis":
+                    missing_env = dict(os.environ, JOONS_CONTRACT_PROBE="0",
+                                       JOONS_PHONE_ARTEMIS_CMD="joons-phone-no-such-artemis")
+                    with subprocess.Popen([BINARY, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          encoding="utf-8", env=missing_env, cwd=directory) as missing_proc:
+                        missing_id = 0
+
+                        def missing_rpc(method, params, notification=False):
+                            nonlocal missing_id
+                            message = {"jsonrpc": "2.0", "method": method, "params": params}
+                            if not notification:
+                                missing_id += 1
+                                message["id"] = missing_id
+                            missing_proc.stdin.write(json.dumps(message) + "\n")
+                            missing_proc.stdin.flush()
+                            if not notification:
+                                reply = json.loads(missing_proc.stdout.readline())
+                                assert reply["id"] == missing_id, reply
+                                return reply
+
+                        missing_rpc("initialize", {"protocolVersion": "2025-03-26", "capabilities": {},
+                                                   "clientInfo": {"name": "phone-contracts", "version": "1"}})
+                        missing_rpc("notifications/initialized", {}, notification=True)
+                        missing = missing_rpc("tools/call", {"name": "phone.artemis",
+                                                             "arguments": {"args": ["--help"], "confirm": True}})
+                        missing_proc.stdin.close()
+                        missing_proc.wait(timeout=10)
+                    assert "error" not in missing, missing
+                    payload = missing["result"]["structuredContent"]
+                    assert missing["result"]["isError"] is True
+                    assert payload["ok"] is False
+                    assert payload["configured"] is False
+                    assert payload["error_code"] == "NOT_CONFIGURED"
+                    assert "not installed or not on PATH" in payload["error"]
+                    assert "JOONS_PHONE_ARTEMIS_CMD" in payload["error"]
                 if name == "phone.app_install":
                     assert schema.get("required") == ["args"]
                     assert schema["properties"]["args"]["minItems"] == 1

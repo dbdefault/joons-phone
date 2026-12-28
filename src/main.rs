@@ -107,7 +107,11 @@ async fn run_async(command: Command) -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&value).unwrap_or_default()
             );
-            ExitCode::SUCCESS
+            if value.get("ok") == Some(&serde_json::Value::Bool(false)) {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
         }
         Err(e) => {
             eprintln!("error: {e}");

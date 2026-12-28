@@ -93,14 +93,15 @@ For `phone.type`, each response argument is replaced with `[redacted]`.
 The upstream process still receives the input. Avoid sensitive text since
 command lines and program output can expose it.
 
-The wrapper closes stdin and waits up to 60 seconds. Appium and Mobile MCP
+The wrapper closes stdin and waits up to 60 seconds, or 20 seconds for
+Maestro. Appium and Mobile MCP
 calls do not establish persistent server sessions. A Maestro timeout leaves
-the test outcome unknown.
+the test outcome unknown and is returned as `TIMEOUT` with `isError: true`.
 Valid screenshot PNG bytes are returned as `image.data_base64` and MCP image
 content, not decoded text. Screenshots and process output can contain secrets.
-A nonzero child exit produces a result with `status: error`; CLI process
-success alone is not proof of child success. See `run` and
-`PhoneServer::call_tool` for exact behavior.
+A nonzero child exit produces a result with `status: error`, `ok: false` and
+MCP `isError: true`. The CLI prints that JSON and exits unsuccessfully when
+`ok` is false. See `run` and `PhoneServer::call_tool` for exact behavior.
 
 ### Concrete synthetic inputs and response excerpts
 
@@ -112,7 +113,7 @@ environment-dependent fields and contain no real device data.
   The hostname and platform shown are synthetic. See `probe_response` in
   [`src/mcp.rs`](src/mcp.rs).
 * MCP `phone.list`, arguments `{}`, no answering adb server, probe mode off:
-  result excerpt `{"schema_version":1,"tool":"phone.list","status":"adb_server_not_running","adb_server":{"running":false,"started_by_this_call":false},"exit_code":null,"stdout":"","stderr":""}`.
+  result excerpt `{"schema_version":1,"tool":"phone.list","ok":false,"status":"adb_server_not_running","adb_server":{"running":false,"started_by_this_call":false},"exit_code":null,"stdout":"","stderr":""}` with MCP `isError: true`.
   The actual result also includes command, fixed and caller arguments, host,
   adb address and note. This follows `run` and its
   `read_only_list_does_not_start_adb_server` unit test in
@@ -184,9 +185,11 @@ Host identity prefers `JOONS_HOSTNAME`, then OS variables and `/etc/hostname`.
 A hostname is only a label.
 
 `APPROVAL_REQUIRED` means stop and obtain consent, not retry blindly. Missing
-executable errors identify the relevant override; other spawn failures are
-I/O errors. MCP maps approval and unknown tool to invalid parameters and
-other wrapper errors to internal errors. Diagnose child failures from the
+executable errors identify the relevant override and return structured
+`NOT_CONFIGURED` with the original message; other spawn failures are
+I/O errors. MCP maps approval and unknown tool to invalid parameters.
+Unconfirmed adb probes, nonzero exits and timeouts return MCP `isError: true`
+with the original error text kept. Diagnose child failures from the
 exit code and redacted stderr. Neither classification nor `confirm` limits
 what arbitrary arguments to an external program can do: review arguments,
 target, file destinations and user consent, even for a read-only entry.

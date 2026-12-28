@@ -36,7 +36,9 @@ fn commands_document_argument_types_and_execution_limits() {
         ),
         ("phone.file_push", "Approval required"),
         ("phone.scrcpy", "--serial"),
-        ("phone.maestro", "60 seconds"),
+        ("phone.maestro", "20 seconds"),
+        ("phone.maestro", "NOT_CONFIGURED"),
+        ("phone.artemis", "JOONS-TOKYO"),
         ("phone.appium", "persistent"),
         ("phone.mobile_mcp", "stdin"),
     ] {
@@ -208,9 +210,26 @@ impl ServerHandler for PhoneServer {
         {
             return Ok(CallToolResult::structured(probe).into());
         }
-        let value = tools::run_with_serial(request.name.as_ref(), &argv, confirm, serial)
-            .await
-            .map_err(map_err)?;
+        let value =
+            match tools::run_with_serial(request.name.as_ref(), &argv, confirm, serial).await {
+                Ok(value) => value,
+                Err(PhoneError::NotInstalled(name, env_key)) => {
+                    let message = PhoneError::NotInstalled(name, env_key).to_string();
+                    tools::failure_payload(
+                        p,
+                        &argv,
+                        "not_configured",
+                        "NOT_CONFIGURED",
+                        &message,
+                        json!({"configured": false}),
+                    )
+                }
+                Err(PhoneError::Io(err)) if err.kind() == std::io::ErrorKind::TimedOut => {
+                    let message = PhoneError::Io(err).to_string();
+                    tools::failure_payload(p, &argv, "timeout", "TIMEOUT", &message, json!({}))
+                }
+                Err(other) => return Err(map_err(other)),
+            };
         Ok(build_call_tool_result(value, include_base64_in_json).into())
     }
 }
@@ -246,11 +265,28 @@ fn build_call_tool_result(mut value: Value, include_base64_in_json: bool) -> Cal
             }
             data
         });
-    let mut result = CallToolResult::structured(value);
+    let mut result = if result_failed(&value) {
+        CallToolResult::structured_error(value)
+    } else {
+        CallToolResult::structured(value)
+    };
     if let Some(data) = image_data {
         result.content.push(ContentBlock::image(data, "image/png"));
     }
     result
+}
+
+fn result_failed(value: &Value) -> bool {
+    if value.get("probe").and_then(Value::as_bool) == Some(true) {
+        return false;
+    }
+    if value.get("ok").and_then(Value::as_bool) == Some(false) {
+        return true;
+    }
+    match value.get("status").and_then(Value::as_str) {
+        Some("ok") | None => false,
+        Some(_) => true,
+    }
 }
 
 #[cfg(test)]
@@ -276,6 +312,7 @@ mod tests {
         });
 
         let default_res = build_call_tool_result(raw_payload.clone(), false);
+        assert_eq!(default_res.is_error, Some(false));
         let default_json = serde_json::to_string(&default_res).unwrap();
         assert_eq!(default_json.matches(&b64).count(), 1);
         let structured = default_res.structured_content.as_ref().unwrap();
@@ -312,5 +349,31 @@ mod tests {
         )));
         let data = err.data.expect("structured error data");
         assert!(!data["host"]["hostname"].as_str().unwrap_or("").is_empty());
+    }
+
+    #[test]
+    fn unconfirmed_and_failed_results_are_mcp_errors() {
+        assert!(result_failed(&json!({
+            "ok": false,
+            "status": "adb_server_not_running",
+            "error": "The local connection was refused. No adb command was run. Device state is unknown."
+        })));
+        assert!(result_failed(
+            &json!({"ok": false, "status": "error", "exit_code": 1})
+        ));
+        assert!(result_failed(&json!({
+            "ok": false,
+            "status": "not_configured",
+            "error_code": "NOT_CONFIGURED"
+        })));
+        assert!(!result_failed(&json!({"ok": true, "status": "ok"})));
+        assert!(!result_failed(
+            &json!({"ok": true, "probe": true, "tool": "phone.list"})
+        ));
+        let failed = build_call_tool_result(
+            json!({"ok": false, "status": "adb_server_unknown", "stdout": ""}),
+            false,
+        );
+        assert_eq!(failed.is_error, Some(true));
     }
 }

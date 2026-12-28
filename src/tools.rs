@@ -61,7 +61,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (list)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
+        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results and return ok=false with isError=true. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
         read_only: true,
         fixed_args: &["devices", "-l"],
     },
@@ -70,7 +70,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (status)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
+        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host. Unconfirmed adb state returns ok=false with isError=true. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
         read_only: true,
         fixed_args: &["shell", "dumpsys", "battery"],
     },
@@ -79,7 +79,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (screenshot)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server.",
+        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Unconfirmed adb state returns ok=false with isError=true. Requires host adb; a missing program returns NOT_CONFIGURED. Availability depends on the selected target PC.",
         read_only: true,
         fixed_args: &["exec-out", "screencap", "-p"],
     },
@@ -151,7 +151,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "scrcpy",
         command: "scrcpy",
         env_key: "JOONS_PHONE_SCRCPY_CMD",
-        description: "Mirror/control phone screen with scrcpy GUI window on the selected target PC (does not stream video over MCP). Choose a device with --serial in scrcpy args. This opens a window on the target PC. Approval required.",
+        description: "Mirror/control phone screen with scrcpy GUI window on the selected target PC (does not stream video over MCP). Choose a device with --serial in scrcpy args. This opens a window on the target PC. Approval required. A 2026-12-29 check found scrcpy --help on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. Other targets may differ. A missing program returns NOT_CONFIGURED. Help output may be truncated.",
         read_only: false,
         fixed_args: &[],
     },
@@ -160,7 +160,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Maestro",
         command: "maestro",
         env_key: "JOONS_PHONE_MAESTRO_CMD",
-        description: "Run a short Maestro command. The wrapper stops waiting after 60 seconds. A timeout leaves the test result unknown. Approval required.",
+        description: "Run a short Maestro command. The wrapper stops waiting after 20 seconds and returns a TIMEOUT error; a timeout leaves the test result unknown. Approval required. A 2026-12-29 check found Maestro --help on JOONS-FRANKFURT, JOONS-BRAIN and JOONS-SOUL; JOONS-TOKYO did not finish within the client wait. A missing program returns NOT_CONFIGURED.",
         read_only: false,
         fixed_args: &[],
     },
@@ -169,7 +169,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Appium",
         command: "appium",
         env_key: "JOONS_PHONE_APPIUM_CMD",
-        description: "Run a finite Appium command with a 60-second deadline. No persistent server address or session is returned. Approval required.",
+        description: "Run a finite Appium command with a 60-second deadline. No persistent server address or session is returned. Approval required. A 2026-12-29 check found Appium --help on JOONS-FRANKFURT, JOONS-BRAIN and JOONS-SOUL; JOONS-TOKYO failed. A missing program returns NOT_CONFIGURED.",
         read_only: false,
         fixed_args: &[],
     },
@@ -178,7 +178,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "Mobile MCP",
         command: "mobile-mcp",
         env_key: "JOONS_PHONE_MOBILE_MCP_CMD",
-        description: "Run a finite mobile-mcp command with stdin closed and a 60-second deadline. Set JOONS_PHONE_MOBILE_MCP_CMD to the installed executable. This wrapper cannot maintain an MCP session. Approval required.",
+        description: "Run a finite mobile-mcp command with stdin closed and a 60-second deadline. Set JOONS_PHONE_MOBILE_MCP_CMD to the installed executable. This wrapper cannot maintain an MCP session. Approval required. A 2026-12-29 check found mobile-mcp missing on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. A missing program returns NOT_CONFIGURED.",
         read_only: false,
         fixed_args: &[],
     },
@@ -187,13 +187,71 @@ pub const PROGRAMS: &[Program] = &[
         name: "ARTEMIS",
         command: "artemis",
         env_key: "JOONS_PHONE_ARTEMIS_CMD",
-        description: "Google ARTEMIS / JOONS phone app registry bridge. Approval required.",
+        description: "Google ARTEMIS / JOONS phone app registry bridge. Approval required. A 2026-12-29 check found ARTEMIS missing on JOONS-FRANKFURT, JOONS-TOKYO, JOONS-BRAIN and JOONS-SOUL. A missing program returns NOT_CONFIGURED.",
         read_only: false,
         fixed_args: &[],
     },
 ];
 pub fn program(tool: &str) -> Option<&'static Program> {
     PROGRAMS.iter().find(|p| p.tool == tool)
+}
+
+pub const DEFAULT_WAIT_SECS: u64 = 60;
+pub const MAESTRO_WAIT_SECS: u64 = 20;
+const MAX_OUTPUT_CHARS: usize = 32_768;
+
+pub fn wait_limit_secs(tool: &str) -> u64 {
+    if tool == "phone.maestro" {
+        MAESTRO_WAIT_SECS
+    } else {
+        DEFAULT_WAIT_SECS
+    }
+}
+
+fn cap_output(text: String) -> (String, bool) {
+    if let Some((idx, _)) = text.char_indices().nth(MAX_OUTPUT_CHARS) {
+        (text[..idx].to_string(), true)
+    } else {
+        (text, false)
+    }
+}
+
+pub fn failure_payload(
+    p: &Program,
+    args: &[String],
+    status: &str,
+    error_code: &str,
+    error: &str,
+    extra: Value,
+) -> Value {
+    let command = std::env::var(p.env_key).unwrap_or_else(|_| p.command.to_string());
+    let reported_args = if p.tool == "phone.type" {
+        vec!["[redacted]".to_owned(); args.len()]
+    } else {
+        args.to_vec()
+    };
+    let mut result = json!({
+        "schema_version": crate::SCHEMA_VERSION,
+        "tool": p.tool,
+        "program": p.name,
+        "command": command,
+        "fixed_args": p.fixed_args,
+        "args": reported_args,
+        "host": host_info(),
+        "ok": false,
+        "status": status,
+        "error_code": error_code,
+        "error": error,
+        "exit_code": null,
+        "stdout": "",
+        "stderr": error,
+    });
+    if let Some(extra) = extra.as_object() {
+        for (key, value) in extra {
+            result[key] = value.clone();
+        }
+    }
+    result
 }
 
 /// Hostname of the machine executing this module, so a result such as
@@ -411,15 +469,18 @@ pub async fn run_with_serial(
                 "No valid local adb version response was received.",
             ),
         };
+        let note = format!(
+            "{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."
+        );
         return Ok(json!({
             "schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
             "command": command, "fixed_args": p.fixed_args, "args": args, "host": host_info(),
-            "status": status, "exit_code": null, "stdout": "", "stderr": "",
+            "ok": false, "status": status, "error": note, "exit_code": null, "stdout": "", "stderr": "",
             "adb_server": {
                 "running": running, "probe_state": state, "started_by_this_call": false,
                 "protocol_version": version,
                 "address": address,
-                "note": format!("{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."),
+                "note": note,
             },
         }));
     }
@@ -428,8 +489,9 @@ pub async fn run_with_serial(
     if let Some(s) = applied_serial {
         cmd.args(["-s", s]);
     }
+    let wait_secs = wait_limit_secs(p.tool);
     let output = tokio::time::timeout(
-        Duration::from_secs(60),
+        Duration::from_secs(wait_secs),
         cmd.args(p.fixed_args)
             .args(args)
             .stdin(Stdio::null())
@@ -439,7 +501,7 @@ pub async fn run_with_serial(
     .map_err(|_| {
         PhoneError::Io(std::io::Error::new(
             std::io::ErrorKind::TimedOut,
-            format!("{} timed out after 60s", p.name),
+            format!("{} timed out after {wait_secs}s", p.name),
         ))
     })?
     .map_err(|e| {
@@ -461,16 +523,48 @@ pub async fn run_with_serial(
     } else {
         args
     };
+    let stdout_raw = if image.is_some() {
+        String::new()
+    } else {
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let (stdout, stdout_truncated) = if image.is_some() {
+        (stdout_raw, false)
+    } else {
+        cap_output(stdout_raw)
+    };
+    let (stderr, stderr_truncated) =
+        cap_output(String::from_utf8_lossy(&output.stderr).into_owned());
+    let success = output.status.success();
     let mut result = json!({"schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
         "command": command, "fixed_args": p.fixed_args, "args": reported_args,
         "host": host_info(),
-        "status": if output.status.success() { "ok" } else { "error" },
+        "ok": success,
+        "status": if success { "ok" } else { "error" },
         "exit_code": output.status.code(),
-        "stdout": if image.is_some() { String::new() } else { String::from_utf8_lossy(&output.stdout).into_owned() },
-        "stderr": String::from_utf8_lossy(&output.stderr)});
-    if p.tool == "phone.list" && output.status.success() {
+        "stdout": stdout,
+        "stderr": stderr,
+        "truncated": stdout_truncated || stderr_truncated});
+    if !success {
+        let stderr_text = result["stderr"].as_str().unwrap_or("");
+        result["error"] = json!(if stderr_text.is_empty() {
+            format!("{} exited with code {:?}", p.name, output.status.code())
+        } else {
+            stderr_text.to_string()
+        });
+        result["error_code"] = json!("EXIT_NONZERO");
+    }
+    if p.tool == "phone.list" && success {
         let stdout_text = result["stdout"].as_str().unwrap_or("");
-        result["device_summary"] = summarize_adb_devices(stdout_text);
+        let summary = summarize_adb_devices(stdout_text);
+        if summary["verified"] != true {
+            result["ok"] = json!(false);
+            result["error"] = json!(
+                "The adb devices command exited successfully but the device list could not be verified."
+            );
+            result["error_code"] = json!("UNVERIFIED_DEVICE_LIST");
+        }
+        result["device_summary"] = summary;
     }
     if let Some(s) = applied_serial {
         result["serial"] = json!(s);
@@ -675,6 +769,7 @@ mod tests {
             .expect("should not wait for a local response")
             .unwrap();
         assert_eq!(v["status"], "adb_server_unknown");
+        assert_eq!(v["ok"], false);
         assert_eq!(v["adb_server"]["probe_state"], "unsupported_socket");
         assert!(v["adb_server"]["address"].is_null());
         assert!(v["adb_server"]["running"].is_null());
@@ -729,6 +824,7 @@ mod tests {
             peer.await.unwrap();
             let v = result.unwrap();
             assert_eq!(v["status"], "adb_server_unknown");
+            assert_eq!(v["ok"], false);
             assert_eq!(v["adb_server"]["probe_state"], state);
             assert_eq!(v["adb_server"]["protocol_version"], json!(version));
             assert_eq!(v["adb_server"]["started_by_this_call"], false);
@@ -757,11 +853,24 @@ mod tests {
             std::env::remove_var("JOONS_HOSTNAME");
         }
         assert_eq!(v["status"], "adb_server_not_running");
+        assert_eq!(v["ok"], false);
         assert_eq!(v["adb_server"]["running"], false);
         assert_eq!(v["adb_server"]["started_by_this_call"], false);
         assert_eq!(v["host"]["hostname"], "TEST-HOST");
         assert_eq!(v["stdout"], "");
         assert!(v["exit_code"].is_null());
+        assert!(
+            v["error"]
+                .as_str()
+                .unwrap()
+                .contains("Device state is unknown")
+        );
+        assert!(
+            v["adb_server"]["note"]
+                .as_str()
+                .unwrap()
+                .contains("The local connection was refused.")
+        );
     }
 
     #[test]
@@ -852,6 +961,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(multi["status"], "error");
+        assert_eq!(multi["ok"], false);
+        assert_eq!(multi["error_code"], "EXIT_NONZERO");
         assert_eq!(multi["device_selection_required"], true);
         assert!(
             multi["selection_hint"]
@@ -864,6 +975,49 @@ mod tests {
             Some(v) => unsafe { std::env::set_var("JOONS_PHONE_ADB_CMD", v) },
             None => unsafe { std::env::remove_var("JOONS_PHONE_ADB_CMD") },
         }
+    }
+
+    #[test]
+    fn maestro_wait_is_bounded_below_a_thirty_second_client() {
+        assert_eq!(wait_limit_secs("phone.maestro"), 20);
+        assert_eq!(wait_limit_secs("phone.appium"), 60);
+        assert!(
+            program("phone.maestro")
+                .unwrap()
+                .description
+                .contains("20 seconds")
+        );
+        assert!(
+            program("phone.artemis")
+                .unwrap()
+                .description
+                .contains("NOT_CONFIGURED")
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn maestro_timeout_returns_original_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = ENV_LOCK.lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let hang = dir.path().join("hang-maestro.sh");
+        std::fs::write(&hang, "#!/bin/sh\nsleep 25\n").unwrap();
+        let mut perms = std::fs::metadata(&hang).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&hang, perms).unwrap();
+        let prev = std::env::var_os("JOONS_PHONE_MAESTRO_CMD");
+        unsafe { std::env::set_var("JOONS_PHONE_MAESTRO_CMD", &hang) };
+        let started = std::time::Instant::now();
+        let err = run("phone.maestro", &["--help".into()], true)
+            .await
+            .unwrap_err();
+        match prev {
+            Some(v) => unsafe { std::env::set_var("JOONS_PHONE_MAESTRO_CMD", v) },
+            None => unsafe { std::env::remove_var("JOONS_PHONE_MAESTRO_CMD") },
+        }
+        assert!(started.elapsed() < Duration::from_secs(24), "{err}");
+        assert!(err.to_string().contains("timed out after 20s"), "{err}");
     }
 }
 
