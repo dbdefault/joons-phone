@@ -89,17 +89,38 @@ def check_device_states(directory, rpc):
     assert "device_issue" not in call("phone.status", "", "error: unrelated", 1)
     assert "device_issue" not in call("phone.status", "battery fixture\n", "device offline", 0)
     print(f"Validated {n} fixture commands using {n} invocations")
+MALFORMED = {
+    "phone.tap": [[], ["1"], ["-1", "2"], ["a", "2"], ["1", "2", "3"], ["NaN", "4"]],
+    "phone.swipe": [[], ["1", "2"], ["1", "2", "3", "inf"], ["a", "b", "c", "d", "e"],
+                    ["0", "2", "4", "6", "-1"], ["0", "1", "2", "3", "4", "5"]],
+    "phone.type": [[], [""], ["private-fixture", "extra"]],
+    "phone.app_launch": [[], ["not a package!!", "xyz"], ["example.app"],
+                         ["example.app", "0"], ["example.app", "-1"]],
+    "phone.file_push": [[], ["x.txt"], ["-z", "any", "x.txt"], ["x.txt", " "]],
+}
+
+VALID = {
+    "phone.tap": (["shell", "input", "tap"], [["0", "2.5"]]),
+    "phone.swipe": (["shell", "input", "swipe"], [["10", "20", "40", "60"], ["0", "0", "10", "0", "300"]]),
+    "phone.type": (["shell", "input", "text"], [["synthetic-text"]]),
+    "phone.app_launch": (["shell", "monkey", "-p"], [["example.app", "1"], ["example.app", "-v", "1"]]),
+    "phone.file_push": (["push"], [["example file.txt", "/sdcard/file.txt"], ["--sync", "a", "b", "/dir/"]]),
+}
+
+
 def check(directory, port=None):
-    # Replace adb with the interpreter. Only a local script named "shell"
-    # receives the "input text" fixture, and no device is connected.
+    # The interpreter runs only the isolated shell/push fixtures. No device is connected.
     env = dict(os.environ, JOONS_CONTRACT_PROBE="1", JOONS_PHONE_ADB_CMD=sys.executable)
     if port is not None:
         env.pop("ADB_SERVER_SOCKET", None)
         env.update(JOONS_CONTRACT_PROBE="0", ANDROID_ADB_SERVER_ADDRESS="other.invalid",
                    ANDROID_ADB_SERVER_PORT=str(port))
-    (Path(directory) / "shell").write_text(
-        "import sys\nassert sys.argv[1:] == ['input', 'text', 'synthetic-text']\nprint('received')\n",
-        encoding="utf-8")
+    for command in ("shell", "push"):
+        (Path(directory) / command).write_text(
+            "import sys, json\nfrom pathlib import Path\n"
+            "expected = json.loads(Path('expected.json').read_text()) if Path('expected.json').exists() else None\n"
+            "if [Path(sys.argv[0]).name, *sys.argv[1:]] != expected: Path('ran-adb').touch()\n"
+            "else: print('received')\n", encoding="utf-8")
     with subprocess.Popen([BINARY, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           encoding="utf-8", env=env, cwd=directory) as proc:
         request_id = 0
@@ -158,12 +179,23 @@ def check(directory, port=None):
                         continue
                     error = call({key: value})["error"]
                     assert error["code"] == -32602 and key in error["message"], (name, key, error)
-                if name == "phone.type":
-                    response = call({"args": ["synthetic-text"], "confirm": True})
-                    payload = response["result"]["structuredContent"]
-                    assert payload["exit_code"] == 0 and payload["stdout"].strip() == "received"
-                    assert payload["args"] == ["[redacted]"]
-                    assert "synthetic-text" not in json.dumps(response)
+                for args in MALFORMED.get(name, []):
+                    marker = Path(directory) / "ran-adb"
+                    result = call({"args": args, "confirm": True})
+                    assert result.get("error", {}).get("code") == -32602, (name, len(args))
+                    assert "private-fixture" not in json.dumps(result)
+                    assert not marker.exists(), name
+                if name in VALID:
+                    prefix, examples = VALID[name]
+                    for args in examples:
+                        (Path(directory) / "expected.json").write_text(json.dumps(prefix + args), encoding="utf-8")
+                        response = call({"args": args, "confirm": True})
+                        payload = response["result"]["structuredContent"]
+                        assert payload["exit_code"] == 0 and payload["stdout"].strip() == "received"
+                        assert not (Path(directory) / "ran-adb").exists(), name
+                        if name == "phone.type":
+                            assert payload["args"] == ["[redacted]"]
+                            assert "synthetic-text" not in json.dumps(response)
                 if name == "phone.app_install":
                     assert schema.get("required") == ["args"]
                     assert schema["properties"]["args"]["minItems"] == 1

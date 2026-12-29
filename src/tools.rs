@@ -354,12 +354,52 @@ pub async fn run_with_serial(
     if !p.read_only && !confirm {
         return Err(PhoneError::ApprovalRequired(p.name.to_string()));
     }
+    // Do not start adb (or its server) to diagnose malformed local arguments.
+    let coordinate = |v: &String| v.parse::<f32>().is_ok_and(|n| n.is_finite() && n >= 0.0);
+    let problem = match tool {
+        "phone.tap" if args.len() != 2 || !args.iter().all(coordinate) => {
+            Some("adb tap requires two nonnegative numeric coordinates")
+        }
+        "phone.swipe"
+            if !(4..=5).contains(&args.len())
+                || !args[..4].iter().all(coordinate)
+                || args
+                    .get(4)
+                    .is_some_and(|v| !v.parse::<i32>().is_ok_and(|ms| ms >= 0)) =>
+        {
+            Some(
+                "adb swipe requires four nonnegative coordinates and an optional nonnegative duration in milliseconds",
+            )
+        }
+        "phone.type" if args.len() != 1 || args[0].is_empty() || args[0].contains('\0') => {
+            Some("adb input text requires one nonempty text argument")
+        }
+        "phone.app_launch"
+            if args.len() < 2
+                || !args[0].split('.').all(|part| {
+                    part.starts_with(|c: char| c.is_ascii_alphabetic())
+                        && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                })
+                || !args
+                    .last()
+                    .is_some_and(|v| v.parse::<i32>().is_ok_and(|n| n > 0)) =>
+        {
+            Some("adb monkey requires a package name, optional flags and a positive event count")
+        }
+        "phone.file_push" if !has_transfer_paths(args, true) => {
+            Some("adb push requires a local source and explicit remote destination")
+        }
+        _ => None,
+    };
+    if let Some(message) = problem {
+        return Err(PhoneError::InvalidArgument(message.into()));
+    }
     if tool == "phone.app_install" && !args.iter().any(|arg| !arg.trim().is_empty()) {
         return Err(PhoneError::InvalidArgument(
             "adb install requires args with an APK path on the target PC".into(),
         ));
     }
-    if tool == "phone.file_pull" && !has_pull_destination(args) {
+    if tool == "phone.file_pull" && !has_transfer_paths(args, false) {
         return Err(PhoneError::InvalidArgument(
             "adb pull requires a remote source and explicit local destination".into(),
         ));
@@ -867,11 +907,13 @@ mod tests {
     }
 }
 
-fn has_pull_destination(args: &[String]) -> bool {
+fn has_transfer_paths(args: &[String], push: bool) -> bool {
     let mut rest = args;
     while let Some((flag, tail)) = rest.split_first() {
         match flag.as_str() {
-            "-a" | "-Z" => rest = tail,
+            "-Z" => rest = tail,
+            "-a" if !push => rest = tail,
+            "--sync" | "-n" if push => rest = tail,
             "-z" if !tail.is_empty() => rest = &tail[1..],
             "--" => {
                 rest = tail;
@@ -897,7 +939,10 @@ fn pull_requires_both_paths_after_options() {
         (vec!["-a", "-z", "any", "remote", "my local"], true),
     ] {
         assert_eq!(
-            has_pull_destination(&args.into_iter().map(String::from).collect::<Vec<_>>()),
+            has_transfer_paths(
+                &args.into_iter().map(String::from).collect::<Vec<_>>(),
+                false
+            ),
             ok
         );
     }
