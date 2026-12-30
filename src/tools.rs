@@ -383,6 +383,42 @@ pub async fn run_with_serial(
     if !p.read_only && !confirm {
         return Err(PhoneError::ApprovalRequired(p.name.to_string()));
     }
+    if tool == "phone.list" && !args.is_empty() {
+        return Err(PhoneError::InvalidArgument(
+            "phone.list does not accept args; it only runs adb devices -l".into(),
+        ));
+    }
+    let coordinate = |value: &String| {
+        value
+            .parse::<f32>()
+            .is_ok_and(|number| number.is_finite() && number >= 0.0)
+    };
+    let invalid = match tool {
+        "phone.tap" if args.len() != 2 || !args.iter().all(coordinate) => {
+            Some("adb tap requires two nonnegative numeric coordinates")
+        }
+        "phone.swipe"
+            if !(4..=5).contains(&args.len())
+                || !args[..4].iter().all(coordinate)
+                || args
+                    .get(4)
+                    .is_some_and(|v| !v.parse::<i32>().is_ok_and(|ms| ms >= 0)) =>
+        {
+            Some(
+                "adb swipe requires four nonnegative coordinates and an optional nonnegative duration in milliseconds",
+            )
+        }
+        "phone.type" if args.len() != 1 || args[0].is_empty() => {
+            Some("adb input text requires one nonempty text argument")
+        }
+        "phone.type" if has_control_chars(&args[0]) => {
+            Some("adb input text must not contain newline or control characters")
+        }
+        _ => None,
+    };
+    if let Some(message) = invalid {
+        return Err(PhoneError::InvalidArgument(message.into()));
+    }
     if tool == "phone.app_install" && !args.iter().any(|arg| !arg.trim().is_empty()) {
         return Err(PhoneError::InvalidArgument(
             "adb install requires args with an APK path on the target PC".into(),
@@ -439,7 +475,7 @@ pub async fn run_with_serial(
         return Ok(json!({
             "schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
             "command": command, "fixed_args": p.fixed_args, "args": args, "host": host_info(),
-            "status": status, "exit_code": null, "stdout": "", "stderr": "",
+            "ok": false, "status": status, "exit_code": null, "stdout": "", "stderr": "",
             "adb_server": {
                 "running": running, "probe_state": state, "started_by_this_call": false,
                 "address": address,
@@ -488,6 +524,7 @@ pub async fn run_with_serial(
     let mut result = json!({"schema_version": crate::SCHEMA_VERSION, "tool": p.tool, "program": p.name,
         "command": command, "fixed_args": p.fixed_args, "args": reported_args,
         "host": host_info(),
+        "ok": output.status.success(),
         "status": if output.status.success() { "ok" } else { "error" },
         "exit_code": output.status.code(),
         "stdout": if image.is_some() { String::new() } else { String::from_utf8_lossy(&output.stdout).into_owned() },
@@ -743,6 +780,78 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn phone_list_refused_probe_is_not_reported_ok() {
+        let _guard = ENV_LOCK.lock().await;
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        unsafe {
+            std::env::set_var("ANDROID_ADB_SERVER_PORT", port.to_string());
+        }
+        let v = run("phone.list", &[], false).await.unwrap();
+        unsafe {
+            std::env::remove_var("ANDROID_ADB_SERVER_PORT");
+        }
+        assert_eq!(v["status"], "adb_server_not_running");
+        assert_eq!(v["adb_server"]["running"], false);
+        assert_eq!(v["adb_server"]["probe_state"], "connection_refused");
+        assert_eq!(v["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn phone_list_rejects_disallowed_args() {
+        let err = run("phone.list", &["bogus-hunt-arg".into()], false)
+            .await
+            .unwrap_err();
+        assert!(matches!(&err, PhoneError::InvalidArgument(_)));
+        assert!(err.to_string().contains("phone.list does not accept args"));
+        let err = run_with_serial("phone.list", &[String::new()], true, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(&err, PhoneError::InvalidArgument(_)));
+    }
+
+    #[tokio::test]
+    async fn touch_tools_reject_negative_or_non_numeric_coordinates() {
+        for (tool, args) in [
+            ("phone.tap", vec!["-1", "20"]),
+            ("phone.tap", vec!["10", "NaN"]),
+            ("phone.tap", vec!["10"]),
+            ("phone.tap", vec!["10", "20", "30"]),
+            ("phone.tap", vec!["ten", "20"]),
+            ("phone.swipe", vec!["-1", "20", "30", "40"]),
+            ("phone.swipe", vec!["10", "20", "30", "inf"]),
+            ("phone.swipe", vec!["10", "20", "30", "40", "-5"]),
+            ("phone.swipe", vec!["10", "20", "30"]),
+            ("phone.swipe", vec!["10", "20", "30", "40", "300", "extra"]),
+        ] {
+            let args = args.into_iter().map(String::from).collect::<Vec<_>>();
+            let err = run(tool, &args, true).await.unwrap_err();
+            assert!(matches!(err, PhoneError::InvalidArgument(_)), "{tool}");
+        }
+    }
+
+    #[tokio::test]
+    async fn input_text_rejects_newlines_and_control_characters() {
+        for args in [
+            vec!["line1\nline2"],
+            vec!["line1\rline2"],
+            vec!["tab\there"],
+            vec!["nul\0here"],
+            vec!["\u{1b}[31m"],
+            vec![],
+            vec![""],
+            vec!["text", "extra"],
+        ] {
+            let args = args.into_iter().map(String::from).collect::<Vec<_>>();
+            let err = run("phone.type", &args, true).await.unwrap_err();
+            assert!(matches!(err, PhoneError::InvalidArgument(_)));
+        }
+    }
+
+    #[tokio::test]
     async fn read_only_list_does_not_start_adb_server() {
         let _guard = ENV_LOCK.lock().await;
         // Point at a closed port and an existing executable: if adb
@@ -873,6 +982,10 @@ mod tests {
             None => unsafe { std::env::remove_var("JOONS_PHONE_ADB_CMD") },
         }
     }
+}
+
+fn has_control_chars(value: &str) -> bool {
+    value.chars().any(char::is_control)
 }
 
 fn has_pull_destination(args: &[String]) -> bool {
