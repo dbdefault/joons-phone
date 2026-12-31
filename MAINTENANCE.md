@@ -43,7 +43,8 @@ expose data. Other entries require explicit approval and `confirm: true` or
 | `phone.type` | `adb shell input text` | approval; text |
 | `phone.app_launch` | `adb shell monkey -p` | approval; package and further monkey arguments |
 | `phone.app_install` | `adb install` | approval and required args containing the APK path on the selected target PC |
-| `phone.file_push` / `phone.file_pull` | `adb push` / `adb pull` | approval; source and destination |
+| `phone.file_push` | `adb push` | approval, path on the selected PC followed by Android destination |
+| `phone.file_pull` | `adb pull` | approval, Android source followed by an explicit destination on the selected PC |
 | `phone.scrcpy` | `scrcpy` | approval; program arguments |
 | `phone.maestro` | `maestro` | approval; program arguments |
 | `phone.appium` | `appium` | approval; program arguments |
@@ -170,7 +171,15 @@ cases. Device state remains unknown.
 With explicit approval, `confirm=true` allows the real command, including
 possible server startup or restart. The result leaves `started_by_this_call`
 null because the wrapper does not observe daemon changes. Only a completed
-listing with `status=ok` and `device_summary.total=0` reports an empty list.
+listing with `status=ok`, `device_summary.verified=true` and
+`device_summary.total=0` reports an empty list. A default probe can report
+`protocol_version` from a complete `host:version` response. An approved
+command reports any recognized daemon startup and version mismatch messages.
+These observations cannot establish that the same daemon is still running.
+For a device in `authorizing`, wait for the exchange to finish. For
+`unauthorized`, check the prompt on the intended device. With approval,
+recheck `phone.list` on the same host and choose the intended serial.
+The wrapper does not restart or retry any command to resolve these states.
 Host identity prefers `JOONS_HOSTNAME`, then OS variables and `/etc/hostname`.
 A hostname is only a label.
 
@@ -195,9 +204,9 @@ Preserve schema and fixtures; review incompatible wire changes under a new
 case and add a focused test, including missing-program and approval boundaries.
 The contributor guide requests `cargo fmt --all --check`, `cargo clippy
 --all-targets -- -D warnings`, `cargo test --locked`, `cargo build --release
---locked`, and `python3 tests/contracts.py`. The last path is absent from this
-checkout: do not claim it passed or silently substitute another repository's
-script. Report the discrepancy and ask the maintainer for the intended check.
+--locked`, and `python3 tests/contracts.py`. The contract test uses a temporary
+directory and the Python interpreter in place of adb. It checks schema,
+authorization states, error messages and invocation counts without a device.
 The README also documents
 `joons-developer check` with the contract and module. These are future
 maintenance checks, not claims that they have run here. Contract probe coverage
@@ -228,7 +237,7 @@ For an authorized future change, use the repository's GitHub source browser:
    passes. Do not add workflows contrary to [AGENTS](AGENTS.md).
 3. Attach an approved, sanitized reproduction with synthetic arguments, expected
    and actual results, revision and platform; remove host names, device IDs,
-   screenshots, paths and secrets. Note that `tests/contracts.py` is absent.
+   screenshots, paths and secrets. Include the contract test result.
 4. Hand native Windows/Linux checks, actual adb/device verification, release
    and deployment to an authorized maintainer: a browser-only review cannot
    establish them. Record results and unverified scopes separately.

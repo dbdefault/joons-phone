@@ -15,17 +15,17 @@
   "tools": [
     {
       "category": "Phone",
-      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true. adb_server_not_running and adb_server_unknown are not zero-device results.",
+      "description": "List Android devices connected to this host (adb devices -l). The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
       "id": "phone.list"
     },
     {
       "category": "Phone",
-      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true.",
+      "description": "Phone battery/status on this host via adb shell dumpsys battery. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
       "id": "phone.status"
     },
     {
       "category": "Phone",
-      "description": "Capture phone screen via adb, with an optional serial selector. Returns PNG image content. Pass include_base64_in_json=true to also include the PNG in structured JSON. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true.",
+      "description": "Capture phone screen via adb, with an optional serial selector. Returns PNG image content. Pass include_base64_in_json=true to also include the PNG in structured JSON. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server.",
       "id": "phone.screenshot"
     },
     {
@@ -169,7 +169,7 @@
     },
     {
       "category": "Phone",
-      "description": "Push file to phone via adb push. Approval required.",
+      "description": "Push an existing file from the selected target_pc to Android with adb push. Approval required before transfer. Pass args such as [\"report.txt\",\"/sdcard/Download/report.txt\"]. Chat attachments must already be on that PC.",
       "id": "phone.file_push",
       "metadata_only": true,
       "input_schema": {
