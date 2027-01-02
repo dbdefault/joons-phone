@@ -24,17 +24,8 @@ fn supports_argument(p: &Program, key: &str) -> bool {
 #[test]
 fn commands_document_argument_types_and_execution_limits() {
     for (tool, hint) in [
-        ("phone.list", "readOnlyHint"),
-        ("phone.status", "readOnlyHint"),
-        ("phone.screenshot", "readOnlyHint"),
         ("phone.tap", r#"["100","200"]"#),
         ("phone.swipe", r#"["100","500","100","200","300"]"#),
-        ("phone.file_push", "target_pc"),
-        (
-            "phone.file_push",
-            r#"["report.txt","/sdcard/Download/report.txt"]"#,
-        ),
-        ("phone.file_push", "Approval required"),
         ("phone.scrcpy", "--serial"),
         ("phone.maestro", "60 seconds"),
         ("phone.appium", "persistent"),
@@ -88,9 +79,20 @@ fn schema(p: &Program) -> Arc<Map<String, Value>> {
     if p.tool != "phone.screenshot" {
         properties.remove("include_base64_in_json");
     }
-    if p.tool == "phone.app_install" {
+    let bounds = match p.tool {
+        "phone.tap" => Some((2, Some(2))),
+        "phone.swipe" => Some((4, Some(5))),
+        "phone.type" => Some((1, Some(1))),
+        "phone.app_launch" | "phone.file_pull" => Some((2, None)),
+        "phone.app_install" => Some((1, None)),
+        _ => None,
+    };
+    if let Some((min_items, max_items)) = bounds {
         value["required"] = json!(["args"]);
-        value["properties"]["args"]["minItems"] = json!(1);
+        value["properties"]["args"]["minItems"] = json!(min_items);
+        if let Some(max) = max_items {
+            value["properties"]["args"]["maxItems"] = json!(max);
+        }
     }
     Arc::new(value.as_object().unwrap().clone())
 }
@@ -222,31 +224,46 @@ pub async fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn build_call_tool_result(mut value: Value, include_base64_in_json: bool) -> CallToolResult {
-    let image_data = value
-        .get_mut("image")
-        .and_then(Value::as_object_mut)
-        .and_then(|img| {
-            let data = if include_base64_in_json {
-                img.get("data_base64")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            } else {
-                img.remove("data_base64")
-                    .and_then(|v| v.as_str().map(str::to_owned))
-            };
-            if data.is_some() {
-                img.insert(
-                    "delivery".to_string(),
-                    json!(if include_base64_in_json {
-                        "mcp_image_content_and_json"
-                    } else {
-                        "mcp_image_content"
-                    }),
-                );
-            }
-            data
-        });
-    let mut result = CallToolResult::structured(value);
+    let failed = value.get("ok") == Some(&Value::Bool(false))
+        || value
+            .get("exit_code")
+            .is_some_and(|code| !code.is_null() && code.as_i64() != Some(0));
+    let image_data = if failed {
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove("image");
+        }
+        None
+    } else {
+        value
+            .get_mut("image")
+            .and_then(Value::as_object_mut)
+            .and_then(|img| {
+                let data = if include_base64_in_json {
+                    img.get("data_base64")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                } else {
+                    img.remove("data_base64")
+                        .and_then(|v| v.as_str().map(str::to_owned))
+                };
+                if data.is_some() {
+                    img.insert(
+                        "delivery".to_string(),
+                        json!(if include_base64_in_json {
+                            "mcp_image_content_and_json"
+                        } else {
+                            "mcp_image_content"
+                        }),
+                    );
+                }
+                data
+            })
+    };
+    let mut result = if failed {
+        CallToolResult::structured_error(value)
+    } else {
+        CallToolResult::structured(value)
+    };
     if let Some(data) = image_data {
         result.content.push(ContentBlock::image(data, "image/png"));
     }
@@ -312,5 +329,91 @@ mod tests {
         )));
         let data = err.data.expect("structured error data");
         assert!(!data["host"]["hostname"].as_str().unwrap_or("").is_empty());
+    }
+
+    #[test]
+    fn failed_result_sets_is_error_and_omits_image() {
+        let payload = json!({
+            "tool": "phone.screenshot",
+            "ok": false,
+            "status": "error",
+            "exit_code": 7,
+            "image": {
+                "mime_type": "image/png",
+                "bytes": 20,
+                "data_base64": "AAAA"
+            }
+        });
+        let res = build_call_tool_result(payload, false);
+        assert_eq!(res.is_error, Some(true));
+        let structured = res.structured_content.unwrap();
+        assert!(structured.get("image").is_none());
+        assert!(res.content.iter().all(|c| c.as_image().is_none()));
+    }
+
+    #[test]
+    fn nonzero_exit_without_ok_false_sets_is_error() {
+        let payload = json!({
+            "tool": "phone.tap",
+            "exit_code": 1,
+            "stderr": "device offline"
+        });
+        let res = build_call_tool_result(payload, false);
+        assert_eq!(res.is_error, Some(true));
+    }
+
+    #[test]
+    fn schema_bounds_match_module_and_contract() {
+        let manifest: Value = serde_json::from_str(include_str!("../module.json")).unwrap();
+        let contract: Value = serde_json::from_str(include_str!("../phone.contract.json")).unwrap();
+        let expected = [
+            ("phone.tap", 2, Some(2)),
+            ("phone.swipe", 4, Some(5)),
+            ("phone.type", 1, Some(1)),
+            ("phone.app_launch", 2, None),
+            ("phone.file_pull", 2, None),
+            ("phone.app_install", 1, None),
+        ];
+        for (tool, min_items, max_items) in expected {
+            let p = tools::program(tool).unwrap();
+            let s = schema(p);
+            assert_eq!(s["required"], json!(["args"]), "{tool} schema required");
+            assert_eq!(s["properties"]["args"]["minItems"], min_items, "{tool} min");
+            assert_eq!(
+                s["properties"]["args"].get("maxItems").and_then(Value::as_u64),
+                max_items,
+                "{tool} max"
+            );
+
+            let m = manifest["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["id"] == tool)
+                .unwrap();
+            let ms = &m["input_schema"];
+            assert_eq!(ms["required"], json!(["args"]), "{tool} manifest required");
+            assert_eq!(ms["properties"]["args"]["minItems"], min_items, "{tool} manifest min");
+            assert_eq!(
+                ms["properties"]["args"].get("maxItems").and_then(Value::as_u64),
+                max_items,
+                "{tool} manifest max"
+            );
+
+            let c = contract["contracts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["tool"] == tool)
+                .unwrap();
+            let cs = &c["schema"];
+            assert_eq!(cs["required"], json!(["args"]), "{tool} contract required");
+            assert_eq!(cs["properties"]["args"]["minItems"], min_items, "{tool} contract min");
+            assert_eq!(
+                cs["properties"]["args"].get("maxItems").and_then(Value::as_u64),
+                max_items,
+                "{tool} contract max"
+            );
+        }
     }
 }

@@ -148,7 +148,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 2,
+            "maxItems": 2
           },
           "serial": {
             "type": "string",
@@ -159,7 +161,10 @@
             "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {
@@ -174,7 +179,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 4,
+            "maxItems": 5
           },
           "serial": {
             "type": "string",
@@ -185,7 +192,10 @@
             "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {
@@ -200,7 +210,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 1,
+            "maxItems": 1
           },
           "serial": {
             "type": "string",
@@ -211,7 +223,10 @@
             "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {
@@ -226,7 +241,8 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 2
           },
           "serial": {
             "type": "string",
@@ -237,7 +253,10 @@
             "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {
@@ -308,7 +327,8 @@
             "items": {
               "type": "string"
             },
-            "description": "Arguments passed to the pure program, one by one"
+            "description": "Arguments passed to the pure program, one by one",
+            "minItems": 2
           },
           "serial": {
             "type": "string",
@@ -319,7 +339,10 @@
             "description": "User approval for state-changing tools; read-only adb commands need explicit consent for a possible server start or restart. Without consent, only the local server is probed"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "args"
+        ]
       }
     },
     {

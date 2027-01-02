@@ -46,9 +46,9 @@ impl Program {
             )));
         }
         let serial = serial.trim();
-        if serial.is_empty() || serial.starts_with('-') || serial.contains('\0') {
+        if serial.is_empty() || serial.starts_with('-') || has_control_chars(serial) {
             return Err(PhoneError::InvalidArgument(
-                "serial must be non-empty and contain neither a leading '-' nor a NUL".into(),
+                "serial must be non-empty without a leading '-' or control characters".into(),
             ));
         }
         Ok(Some(serial))
@@ -61,7 +61,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (list)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. adb_server_not_running and adb_server_unknown are not zero-device results. Inspect device_summary.verified and state for pending authorization, offline or empty results. Review adb_server.startup_report for startup messages.",
+        description: "List Android devices connected to this host (adb devices -l). The result names the executing host. status='ok' means the adb devices command succeeded, not that a phone is connected or fully booted (0 devices, offline, or unauthorized entries still exit 0; inspect stdout and device_summary). Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true. adb_server_not_running and adb_server_unknown are not zero-device results.",
         read_only: true,
         fixed_args: &["devices", "-l"],
     },
@@ -70,7 +70,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (status)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings. On failure inspect device_issue and adb_server.startup_report. Recheck authorization with an approved phone.list on the same host.",
+        description: "Phone battery/status on this host via adb shell dumpsys battery. Pass optional serial (from phone.list) to target a specific device when multiple phones are connected. The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true. Raw Android units: temperature is tenths of C, voltage is mV, Charge counter is uAh. If the output indicates frozen/stopped updates, numeric fields are not verified live readings.",
         read_only: true,
         fixed_args: &["shell", "dumpsys", "battery"],
     },
@@ -79,7 +79,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (screenshot)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. The readOnlyHint covers the default local server probe only. A reply does not guarantee compatibility. With explicit approval, confirm=true runs adb and may start or restart the server.",
+        description: "Capture phone screen on this host via adb exec-out screencap. Returns the PNG as MCP image content plus metadata by default (pass include_base64_in_json=true for legacy JSON base64). Pass optional serial (from phone.list) when multiple phones are connected. The result names the executing host. Without confirm=true only the local server is probed. A reply does not guarantee compatibility. Obtain approval for a possible adb start or restart before using confirm=true.",
         read_only: true,
         fixed_args: &["exec-out", "screencap", "-p"],
     },
@@ -133,7 +133,7 @@ pub const PROGRAMS: &[Program] = &[
         name: "adb (file push)",
         command: "adb",
         env_key: "JOONS_PHONE_ADB_CMD",
-        description: "Push an existing file from the selected target_pc to Android with adb push. Approval required before transfer. Pass args such as [\"report.txt\",\"/sdcard/Download/report.txt\"]. Chat attachments must already be on that PC.",
+        description: "Push file to phone via adb push. Approval required.",
         read_only: false,
         fixed_args: &["push"],
     },
@@ -219,8 +219,43 @@ fn hostname_from(get: impl Fn(&str) -> Option<String>) -> String {
     "unknown".to_string()
 }
 
-mod diagnostics;
-pub use diagnostics::summarize_adb_devices;
+/// Parse `adb devices -l` output into state counts without altering raw stdout.
+pub fn summarize_adb_devices(stdout: &str) -> Value {
+    let mut total = 0usize;
+    let mut online = 0usize;
+    let mut offline = 0usize;
+    let mut unauthorized = 0usize;
+    let mut other = 0usize;
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with("List of devices attached")
+            || trimmed.starts_with('*')
+        {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let Some(_serial) = parts.next() else {
+            continue;
+        };
+        let state = parts.next().unwrap_or("");
+        total += 1;
+        match state {
+            "device" => online += 1,
+            "offline" => offline += 1,
+            "unauthorized" => unauthorized += 1,
+            _ => other += 1,
+        }
+    }
+    json!({
+        "total": total,
+        "online": online,
+        "offline": offline,
+        "unauthorized": unauthorized,
+        "other": other,
+        "command_status_note": "status='ok' means the adb devices command succeeded; it does not mean a phone is connected or fully booted."
+    })
+}
 
 pub fn host_info() -> Value {
     json!({
@@ -276,7 +311,7 @@ fn adb_server_port() -> Option<u16> {
 /// for an adb server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AdbServerProbe {
-    Running(u16),
+    Running,
     NotRunning,
     UnknownTimeout,
     UnknownError,
@@ -307,13 +342,7 @@ async fn probe_adb_server_with_timeout(port: u16, limit: Duration) -> AdbServerP
         {
             return AdbServerProbe::UnknownError;
         }
-        match std::str::from_utf8(&payload[4..])
-            .ok()
-            .and_then(|v| u16::from_str_radix(v, 16).ok())
-        {
-            Some(version) => AdbServerProbe::Running(version),
-            None => AdbServerProbe::UnknownError,
-        }
+        AdbServerProbe::Running
     };
     tokio::time::timeout(limit, probe)
         .await
@@ -328,8 +357,42 @@ async fn probe_adb_server(port: u16) -> AdbServerProbe {
 /// (external `base64` crate) so MCP can carry it as image content.
 fn screenshot_image(stdout: &[u8]) -> Option<Value> {
     use base64::Engine;
+    const PNG_SIG: &[u8] = b"\x89PNG\r\n\x1a\n";
     const PNG_IEND: &[u8] = b"\x00\x00\x00\x00IEND\xaeB`\x82";
-    if !stdout.starts_with(b"\x89PNG\r\n\x1a\n") || !stdout.ends_with(PNG_IEND) {
+    if !stdout.starts_with(PNG_SIG) || !stdout.ends_with(PNG_IEND) {
+        return None;
+    }
+    let mut offset = PNG_SIG.len();
+    let mut chunk_index = 0usize;
+    let mut has_idat = false;
+    let mut saw_iend = false;
+    while offset < stdout.len() {
+        if stdout.len() - offset < 12 {
+            return None;
+        }
+        let len = u32::from_be_bytes(stdout[offset..offset + 4].try_into().ok()?) as usize;
+        let chunk_type = &stdout[offset + 4..offset + 8];
+        let next = offset.checked_add(12)?.checked_add(len)?;
+        if next > stdout.len() {
+            return None;
+        }
+        if chunk_index == 0 && (chunk_type != b"IHDR" || len != 13) {
+            return None;
+        }
+        match chunk_type {
+            b"IDAT" => has_idat = true,
+            b"IEND" => {
+                if len != 0 || next != stdout.len() || &stdout[offset..next] != PNG_IEND {
+                    return None;
+                }
+                saw_iend = true;
+            }
+            _ => {}
+        }
+        offset = next;
+        chunk_index += 1;
+    }
+    if !has_idat || !saw_iend {
         return None;
     }
     Some(json!({
@@ -379,7 +442,19 @@ pub async fn run_with_serial(
                 "adb swipe requires four nonnegative coordinates and an optional nonnegative duration in milliseconds",
             )
         }
-        "phone.type" if args.len() != 1 || args[0].is_empty() => {
+        "phone.status" | "phone.screenshot" if !args.is_empty() => {
+            Some("fixed adb queries do not accept extra arguments")
+        }
+        "phone.app_launch"
+            if args.len() < 2
+                || args[0].starts_with('-')
+                || !args
+                    .last()
+                    .is_some_and(|s| s.parse::<i32>().is_ok_and(|n| n > 0)) =>
+        {
+            Some("adb monkey requires a package and a positive event count")
+        }
+        "phone.type" if args.len() != 1 || args[0].trim().is_empty() => {
             Some("adb input text requires one nonempty text argument")
         }
         "phone.type" if has_control_chars(&args[0]) => {
@@ -390,7 +465,16 @@ pub async fn run_with_serial(
     if let Some(message) = invalid {
         return Err(PhoneError::InvalidArgument(message.into()));
     }
-    if tool == "phone.app_install" && !args.iter().any(|arg| !arg.trim().is_empty()) {
+    if p.command == "adb"
+        && args
+            .iter()
+            .any(|arg| arg.trim().is_empty() || has_control_chars(arg))
+    {
+        return Err(PhoneError::InvalidArgument(
+            "adb arguments must be non-blank and contain no control characters".into(),
+        ));
+    }
+    if tool == "phone.app_install" && args.last().is_none_or(|arg| arg.starts_with('-')) {
         return Err(PhoneError::InvalidArgument(
             "adb install requires args with an APK path on the target PC".into(),
         ));
@@ -411,10 +495,6 @@ pub async fn run_with_serial(
             Some(port) => Some(probe_adb_server(port).await),
             None => None,
         };
-        let version = match probe {
-            Some(AdbServerProbe::Running(version)) => Some(version),
-            _ => None,
-        };
         let (status, running, state, note) = match probe {
             None => (
                 "adb_server_unknown",
@@ -428,7 +508,7 @@ pub async fn run_with_serial(
                 "connection_refused",
                 "The local connection was refused.",
             ),
-            Some(AdbServerProbe::Running(_)) => (
+            Some(AdbServerProbe::Running) => (
                 "adb_server_unknown",
                 Some(true),
                 "compatibility_unverified",
@@ -453,7 +533,6 @@ pub async fn run_with_serial(
             "ok": false, "status": status, "exit_code": null, "stdout": "", "stderr": "",
             "adb_server": {
                 "running": running, "probe_state": state, "started_by_this_call": false,
-                "protocol_version": version,
                 "address": address,
                 "note": format!("{note} No adb command was run. Device state is unknown. Pass confirm=true only with user approval for a possible server start or restart."),
             },
@@ -464,28 +543,32 @@ pub async fn run_with_serial(
     if let Some(s) = applied_serial {
         cmd.args(["-s", s]);
     }
-    let output = tokio::time::timeout(
-        Duration::from_secs(60),
-        cmd.args(p.fixed_args)
-            .args(args)
-            .stdin(Stdio::null())
-            .output(),
-    )
-    .await
-    .map_err(|_| {
-        PhoneError::Io(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            format!("{} timed out after 60s", p.name),
-        ))
-    })?
-    .map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            PhoneError::NotInstalled(p.name.to_string(), p.env_key.to_string())
-        } else {
-            PhoneError::Io(e)
-        }
-    })?;
-    let image = if p.tool == "phone.screenshot" {
+    cmd.args(p.fixed_args);
+    if matches!(tool, "phone.type" | "phone.app_launch") {
+        // adb shell joins argv into a command parsed again by the device shell.
+        cmd.args(
+            args.iter()
+                .map(|s| format!("'{}'", s.replace('\'', "'\\''"))),
+        );
+    } else {
+        cmd.args(args);
+    }
+    let output = tokio::time::timeout(Duration::from_secs(60), cmd.stdin(Stdio::null()).output())
+        .await
+        .map_err(|_| {
+            PhoneError::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("{} timed out after 60s", p.name),
+            ))
+        })?
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                PhoneError::NotInstalled(p.name.to_string(), p.env_key.to_string())
+            } else {
+                PhoneError::Io(e)
+            }
+        })?;
+    let image = if p.tool == "phone.screenshot" && output.status.success() {
         screenshot_image(&output.stdout)
     } else {
         None
@@ -528,21 +611,7 @@ pub async fn run_with_serial(
         result["image"] = image;
     }
     if is_adb {
-        let stderr = result["stderr"].as_str().unwrap_or("");
-        let startup = diagnostics::startup_report(stderr);
-        let mismatch = stderr.lines().any(|line| {
-            let msg = line.to_ascii_lowercase();
-            msg.contains("adb server version") && msg.contains("doesn't match")
-        });
-        if p.read_only
-            && !output.status.success()
-            && let Some(issue) = diagnostics::device_issue(stderr, startup)
-        {
-            result["device_issue"] = issue;
-        }
         result["adb_server"] = json!({
-            "startup_report": startup,
-            "version_mismatch_reported": mismatch,
             "probe_state": "not_checked",
             "started_by_this_call": null,
             "address": address,
@@ -656,18 +725,14 @@ mod tests {
         }
     }
 
-    // Reserve the port without listening. Closing a temporary listener
-    // would leave a window for a parallel fixture to reuse its port.
-    fn refused_endpoint() -> tokio::net::TcpSocket {
-        let socket = tokio::net::TcpSocket::new_v4().unwrap();
-        socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
-        socket
-    }
-
     #[tokio::test]
     async fn adb_probe_detects_only_a_real_adb_server() {
-        let closed = refused_endpoint();
-        let port = closed.local_addr().unwrap().port();
+        // Closed port: not running.
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
         assert_eq!(probe_adb_server(port).await, AdbServerProbe::NotRunning);
 
         // Fake adb server answering host:version with OKAY.
@@ -682,7 +747,7 @@ mod tests {
                 let _ = sock.write_all(b"OKAY00040029").await;
             }
         });
-        assert_eq!(probe_adb_server(port).await, AdbServerProbe::Running(41));
+        assert_eq!(probe_adb_server(port).await, AdbServerProbe::Running);
     }
 
     #[tokio::test]
@@ -727,12 +792,12 @@ mod tests {
     #[tokio::test]
     async fn responding_server_does_not_authorize_a_client_restart() {
         let _guard = ENV_LOCK.lock().await;
-        for (reply, state, version) in [
-            ("OKAY00040029", "compatibility_unverified", Some(41)),
-            ("OKAY00040010", "compatibility_unverified", Some(16)),
-            ("OKAY", "probe_error", None),
-            ("OKAY0004zzzz", "probe_error", None),
-            ("FAIL", "probe_error", None),
+        for (reply, state) in [
+            ("OKAY00040029", "compatibility_unverified"),
+            ("OKAY00040010", "compatibility_unverified"),
+            ("OKAY", "probe_error"),
+            ("OKAY0004zzzz", "probe_error"),
+            ("FAIL", "probe_error"),
         ] {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
                 .await
@@ -767,7 +832,6 @@ mod tests {
             let v = result.unwrap();
             assert_eq!(v["status"], "adb_server_unknown");
             assert_eq!(v["adb_server"]["probe_state"], state);
-            assert_eq!(v["adb_server"]["protocol_version"], json!(version));
             assert_eq!(v["adb_server"]["started_by_this_call"], false);
             assert!(v["exit_code"].is_null());
             assert!(v.get("device_summary").is_none());
@@ -851,8 +915,11 @@ mod tests {
         let _guard = ENV_LOCK.lock().await;
         // Point at a closed port and an existing executable: if adb
         // were invoked, the result would not be adb_server_not_running.
-        let closed = refused_endpoint();
-        let port = closed.local_addr().unwrap().port();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
         let exe = std::env::current_exe().unwrap();
         unsafe {
             std::env::set_var("ANDROID_ADB_SERVER_PORT", port.to_string());
@@ -876,15 +943,56 @@ mod tests {
     #[test]
     fn screenshot_png_is_base64_not_lossy_text() {
         use base64::Engine;
-        let png: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff\xfe binary\x00\x00\x00\x00IEND\xaeB`\x82";
-        assert!(screenshot_image(b"\x89PNG\r\n\x1a\n\x00\xff").is_none());
-        let image = screenshot_image(png).unwrap();
+        let mut png = Vec::new();
+        png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&[0u8; 13]);
+        png.extend_from_slice(&[0u8; 4]);
+        png.extend_from_slice(&4u32.to_be_bytes());
+        png.extend_from_slice(b"IDAT");
+        png.extend_from_slice(&[0x00, 0xff, 0xfe, 0x01]);
+        png.extend_from_slice(&[0u8; 4]);
+        png.extend_from_slice(b"\x00\x00\x00\x00IEND\xaeB`\x82");
+
+        let image = screenshot_image(&png).unwrap();
         assert_eq!(image["mime_type"], "image/png");
         assert_eq!(image["bytes"], png.len());
         let decoded = base64::engine::general_purpose::STANDARD
             .decode(image["data_base64"].as_str().unwrap())
             .unwrap();
         assert_eq!(decoded, png);
+
+        // Reject 20B signature + IEND fake PNG
+        assert!(screenshot_image(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00IEND\xaeB`\x82").is_none());
+        // Reject fake PNG with arbitrary non-chunk bytes between signature and IEND
+        assert!(
+            screenshot_image(b"\x89PNG\r\n\x1a\n\x00\xff\xfe binary\x00\x00\x00\x00IEND\xaeB`\x82")
+                .is_none()
+        );
+        // Reject truncated, missing IDAT, wrong IHDR length, text, and empty
+        assert!(screenshot_image(&png[..png.len() - 4]).is_none());
+        assert!(screenshot_image(b"\x89PNG\r\n\x1a\n\x00\xff").is_none());
+        let mut no_idat = Vec::new();
+        no_idat.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        no_idat.extend_from_slice(&13u32.to_be_bytes());
+        no_idat.extend_from_slice(b"IHDR");
+        no_idat.extend_from_slice(&[0u8; 13]);
+        no_idat.extend_from_slice(&[0u8; 4]);
+        no_idat.extend_from_slice(b"\x00\x00\x00\x00IEND\xaeB`\x82");
+        assert!(screenshot_image(&no_idat).is_none());
+        let mut bad_ihdr = Vec::new();
+        bad_ihdr.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        bad_ihdr.extend_from_slice(&12u32.to_be_bytes());
+        bad_ihdr.extend_from_slice(b"IHDR");
+        bad_ihdr.extend_from_slice(&[0u8; 12]);
+        bad_ihdr.extend_from_slice(&[0u8; 4]);
+        bad_ihdr.extend_from_slice(&1u32.to_be_bytes());
+        bad_ihdr.extend_from_slice(b"IDAT");
+        bad_ihdr.extend_from_slice(&[0u8]);
+        bad_ihdr.extend_from_slice(&[0u8; 4]);
+        bad_ihdr.extend_from_slice(b"\x00\x00\x00\x00IEND\xaeB`\x82");
+        assert!(screenshot_image(&bad_ihdr).is_none());
         assert!(screenshot_image(b"error: no devices").is_none());
         assert!(screenshot_image(b"").is_none());
     }
